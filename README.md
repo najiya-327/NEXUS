@@ -1,9 +1,9 @@
 # NEXUS
 ## Intelligent Supply Chain Visibility and Operations Platform
 
-NEXUS is a web-based supply chain management platform designed to help businesses monitor shipments, manage inventory and view daily operations through a centralized dashboard.
+NEXUS is a web-based supply chain visibility and operations platform designed to help businesses manage shipments, monitor inventory and track daily operational activities through a centralized dashboard.
 
-The platform provides shipment status updates, inventory monitoring, low-stock alerts and operational reports.
+The platform provides shipment management, inventory monitoring, automated email notifications and operational reports.
 
 ## Key Features
 
@@ -26,9 +26,10 @@ The platform provides shipment status updates, inventory monitoring, low-stock a
 - Track delayed and delivered shipments.
 - View inventory levels and low-stock alerts.
 
-### 4. Notifications
-- Email notifications for delayed shipments.
-- Email notifications when inventory reaches its low-stock threshold.
+### 4. Email Notifications
+- Receive email notifications for delayed shipments.
+- Receive alerts when inventory reaches its low-stock threshold.
+- Notifications are configured using environment variables.
 
 ### 5. Reports
 - Shipment summaries.
@@ -42,60 +43,63 @@ The platform provides shipment status updates, inventory monitoring, low-stock a
 |---|---|
 | Frontend | React, Vite |
 | Backend | Python, FastAPI |
-| Database | SQLite (local development) |
+| Database | SQLite |
 | Containerization | Docker |
 | Container Orchestration | Docker Compose |
 | Infrastructure as Code | Terraform |
 | CI/CD | Jenkins |
 | Version Control | Git and GitHub |
-| Cloud Platform | Microsoft Azure (planned deployment) |
+| Cloud Platform | Microsoft Azure |
 
 ## Project Architecture
 
-The application uses a separate frontend and backend architecture.
+NEXUS uses a separate frontend and backend architecture.
 
 - React provides the user interface.
 - FastAPI handles application logic and API requests.
-- SQLite stores shipment and inventory information during local development.
-- Docker packages the application components.
-- Docker Compose runs the frontend and backend together.
+- SQLite stores shipment and inventory information.
+- Docker packages the frontend and backend.
+- Docker Compose manages the application containers.
+- Terraform defines the Azure infrastructure.
+- Jenkins automates source verification, Terraform validation and Docker image builds.
 
-## Local Setup
+## Local Application Setup
 
 ### Requirements
+
 - Python 3.12
 - Node.js
 - Docker Desktop
+- Git
 - Terraform
 - Jenkins (for CI/CD)
 
-### Run Using Docker Compose
-
-Clone the repository:
+### Clone the Repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-```
-
-Move into the project directory:
-
-```bash
+git clone https://github.com/najiya-327/NEXUS.git
 cd NEXUS
 ```
 
-Build and start the application:
+### Build and Start the Application
 
 ```bash
 docker compose up --build -d
 ```
 
-Check running containers:
+### Check Running Containers
 
 ```bash
 docker compose ps
 ```
 
-### Application URLs
+### Stop the Application
+
+```bash
+docker compose down
+```
+
+## Application URLs
 
 | Component | Address |
 |---|---|
@@ -104,52 +108,86 @@ docker compose ps
 | API Documentation | http://localhost:8000/docs |
 | Health Check | http://localhost:8000/health |
 
-## Infrastructure as Code
-
-Terraform is used to prepare and manage Azure infrastructure.
-
-The planned Azure components include:
-
-- Azure Resource Group
-- Azure Container Registry
-- Azure Container Apps Environment
-- Log Analytics Workspace
-
-Infrastructure deployment will be performed after Azure subscription access and resource availability are verified.
-
 ## CI/CD Pipeline
 
-Jenkins is used to automate the project validation and build process.
+Jenkins is used to automate the NEXUS validation and container image build process.
 
-Planned pipeline stages:
+### Pipeline Stages
 
 1. Source code verification.
 2. Terraform formatting.
-3. Terraform validation.
-4. Backend Docker image build.
-5. Frontend Docker image build.
-6. Azure deployment (future stage).
+3. Terraform initialization and validation.
+4. Docker availability verification.
+5. Backend Docker image build.
+6. Frontend Docker image build.
+7. Pipeline completion.
 
-## Cloud Deployment
+The Jenkins pipeline successfully completed all configured stages, including both Docker image builds.
 
-The planned deployment target is Microsoft Azure.
+**Future enhancement:** Automated deployment to Azure will be integrated into the pipeline.
 
-The application will be containerized and deployed using Azure Container Apps, with images stored in Azure Container Registry.
+## Infrastructure as Code
 
-Azure monitoring and logging will support infrastructure and application monitoring.
+Terraform is used to define and validate the Azure infrastructure.
+
+The current configuration includes:
+
+- Azure Resource Group.
+- Azure Container Registry.
+- Azure Container Apps Environment.
+- Log Analytics Workspace.
+
+The Terraform configuration has been formatted and validated locally.
+
+Azure resources have not yet been deployed.
+
+## Planned Azure Deployment
+
+NEXUS is planned for deployment on Microsoft Azure.
+
+The intended deployment architecture includes:
+
+- Azure Container Registry for storing application images.
+- Azure Container Apps for hosting the frontend and backend.
+- Azure networking and security configurations.
+- Azure identity and access management.
+- Azure Monitor and Log Analytics for monitoring and logging.
+
+The final infrastructure will depend on subscription availability, service support and budget.
 
 ## Project Scope
 
-- Shipment tracking uses application-managed status and location updates.
-- Live GPS tracking and real-time carrier integrations are outside the current implementation.
-- Cloud services will be selected based on subscription availability and budget.
+- Shipment locations and status updates are managed by the application.
+- GPS tracking is simulated rather than connected to live carrier systems.
+- Real-time carrier integrations are outside the current implementation.
+- Azure services will be selected based on availability and cost.
 
 ## Project Status
 
-**Local Development:** Completed core application features and Docker Compose testing.
+| Area | Status |
+|---|---|
+| Frontend Development | Completed |
+| Backend Development | Completed |
+| Shipment Management | Completed |
+| Inventory Management | Completed |
+| Email Notifications | Tested |
+| Docker Integration | Completed |
+| Database Persistence | Tested |
+| GitHub Repository | Completed |
+| Terraform Preparation | Validated Locally |
+| Jenkins CI/CD Pipeline | Successfully Executed |
+| Azure Deployment | Pending |
 
-**Infrastructure Preparation:** Terraform configuration created and validated locally.
+## Future Enhancements
 
-**CI/CD Preparation:** Jenkins pipeline created; execution testing pending.
+- Azure cloud deployment.
+- Automated Azure deployment through Jenkins.
+- Enhanced monitoring and logging.
+- Interactive shipment map.
+- Additional reporting capabilities.
 
-**Azure Deployment
+---
+
+**Project:** NEXUS – Intelligent Supply Chain Visibility and Operations Platform
+
+**Focus:** Cloud Engineering, Infrastructure as Code, Containerization and CI/CD Automation.
