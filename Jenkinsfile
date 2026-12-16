@@ -5,6 +5,7 @@ pipeline {
         PROJECT_NAME = 'NEXUS'
         DOCKER_BACKEND_IMAGE = 'nexus-backend'
         DOCKER_FRONTEND_IMAGE = 'nexus-frontend'
+        DOCKER_CLI = 'C:/Users/Lenovo/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe'
     }
 
     stages {
@@ -39,15 +40,21 @@ pipeline {
             }
         }
 
+        stage('Verify Docker') {
+            steps {
+                bat '"%DOCKER_CLI%" version'
+            }
+        }
+
         stage('Build Backend Docker Image') {
             steps {
-                bat 'docker build -t %DOCKER_BACKEND_IMAGE% ./backend'
+                bat '"%DOCKER_CLI%" build -t %DOCKER_BACKEND_IMAGE% ./backend'
             }
         }
 
         stage('Build Frontend Docker Image') {
             steps {
-                bat 'docker build -t %DOCKER_FRONTEND_IMAGE% ./frontend'
+                bat '"%DOCKER_CLI%" build -t %DOCKER_FRONTEND_IMAGE% ./frontend'
             }
         }
 
