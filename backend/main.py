@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException
+﻿from fastapi import FastAPI, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from datetime import date
@@ -6,16 +6,22 @@ from datetime import date
 import models
 from database import engine, get_db
 from notifications import send_notification
+from prometheus_fastapi_instrumentator import Instrumentator
 
 
-# Create database tables
 models.Base.metadata.create_all(bind=engine)
 
-# Create FastAPI application
 app = FastAPI(
     title="NEXUS API",
     description="Intelligent Supply Chain Visibility and Operations Platform",
     version="1.0.0"
+)
+
+# Prometheus monitoring
+Instrumentator().instrument(app).expose(
+    app,
+    endpoint="/metrics",
+    include_in_schema=False
 )
 
 
@@ -70,22 +76,15 @@ def health_check():
 # ---------------- SHIPMENT MANAGEMENT ----------------
 
 @app.post("/shipments")
-def create_shipment(
-    shipment: ShipmentCreate,
-    db: Session = Depends(get_db)
-):
+def create_shipment(shipment: ShipmentCreate, db: Session = Depends(get_db)):
     existing = db.query(models.Shipment).filter(
         models.Shipment.tracking_number == shipment.tracking_number
     ).first()
 
     if existing:
-        raise HTTPException(
-            status_code=400,
-            detail="Tracking number already exists"
-        )
+        raise HTTPException(status_code=400, detail="Tracking number already exists")
 
     new_shipment = models.Shipment(**shipment.model_dump())
-
     db.add(new_shipment)
     db.commit()
     db.refresh(new_shipment)
@@ -99,19 +98,13 @@ def get_shipments(db: Session = Depends(get_db)):
 
 
 @app.get("/shipments/{tracking_number}")
-def get_shipment(
-    tracking_number: str,
-    db: Session = Depends(get_db)
-):
+def get_shipment(tracking_number: str, db: Session = Depends(get_db)):
     shipment = db.query(models.Shipment).filter(
         models.Shipment.tracking_number == tracking_number
     ).first()
 
     if not shipment:
-        raise HTTPException(
-            status_code=404,
-            detail="Shipment not found"
-        )
+        raise HTTPException(status_code=404, detail="Shipment not found")
 
     return shipment
 
@@ -123,32 +116,21 @@ def update_shipment_status(
     db: Session = Depends(get_db)
 ):
     allowed_statuses = [
-        "Registered",
-        "Dispatched",
-        "In Transit",
-        "Out for Delivery",
-        "Delivered",
-        "Delayed"
+        "Registered", "Dispatched", "In Transit",
+        "Out for Delivery", "Delivered", "Delayed"
     ]
 
     if update.new_status not in allowed_statuses:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid shipment status"
-        )
+        raise HTTPException(status_code=400, detail="Invalid shipment status")
 
     shipment = db.query(models.Shipment).filter(
         models.Shipment.tracking_number == tracking_number
     ).first()
 
     if not shipment:
-        raise HTTPException(
-            status_code=404,
-            detail="Shipment not found"
-        )
+        raise HTTPException(status_code=404, detail="Shipment not found")
 
     previous_status = shipment.status
-
     shipment.status = update.new_status
 
     db.commit()
@@ -156,13 +138,8 @@ def update_shipment_status(
 
     notification_status = "Not required"
 
-    # Send email only when status changes to Delayed
-    if (
-        update.new_status == "Delayed"
-        and previous_status != "Delayed"
-    ):
+    if update.new_status == "Delayed" and previous_status != "Delayed":
         subject = "NEXUS Alert: Shipment Delayed"
-
         body = f"""
 A shipment has been marked as delayed.
 
@@ -174,11 +151,7 @@ Expected Delivery: {shipment.expected_delivery}
 
 Please review the shipment status.
 """
-
-        sent, notification_status = send_notification(
-            subject,
-            body
-        )
+        sent, notification_status = send_notification(subject, body)
 
     return {
         "message": "Shipment status updated successfully",
@@ -198,10 +171,7 @@ def update_shipment_location(
     ).first()
 
     if not shipment:
-        raise HTTPException(
-            status_code=404,
-            detail="Shipment not found"
-        )
+        raise HTTPException(status_code=404, detail="Shipment not found")
 
     shipment.latitude = location.latitude
     shipment.longitude = location.longitude
@@ -218,10 +188,7 @@ def update_shipment_location(
 # ---------------- INVENTORY MANAGEMENT ----------------
 
 @app.post("/inventory")
-def create_inventory(
-    inventory: InventoryCreate,
-    db: Session = Depends(get_db)
-):
+def create_inventory(inventory: InventoryCreate, db: Session = Depends(get_db)):
     new_inventory = models.Inventory(**inventory.model_dump())
 
     db.add(new_inventory)
@@ -230,11 +197,8 @@ def create_inventory(
 
     notification_status = "Not required"
 
-    # Alert if newly registered inventory is already low
     if new_inventory.quantity <= new_inventory.low_stock_threshold:
-
         subject = "NEXUS Alert: Low Inventory Stock"
-
         body = f"""
 A new inventory item has been registered with low stock.
 
@@ -245,11 +209,7 @@ Low Stock Threshold: {new_inventory.low_stock_threshold}
 
 Please review and replenish the stock.
 """
-
-        sent, notification_status = send_notification(
-            subject,
-            body
-        )
+        sent, notification_status = send_notification(subject, body)
 
     return {
         "message": "Inventory registered successfully",
@@ -266,8 +226,7 @@ def get_inventory(db: Session = Depends(get_db)):
 @app.get("/inventory/low-stock")
 def get_low_stock(db: Session = Depends(get_db)):
     items = db.query(models.Inventory).filter(
-        models.Inventory.quantity <=
-        models.Inventory.low_stock_threshold
+        models.Inventory.quantity <= models.Inventory.low_stock_threshold
     ).all()
 
     return {
@@ -295,13 +254,9 @@ def update_inventory_quantity(
     ).first()
 
     if not item:
-        raise HTTPException(
-            status_code=404,
-            detail="Inventory item not found"
-        )
+        raise HTTPException(status_code=404, detail="Inventory item not found")
 
     previous_quantity = item.quantity
-
     item.quantity = update.quantity
 
     db.commit()
@@ -309,14 +264,11 @@ def update_inventory_quantity(
 
     notification_status = "Not required"
 
-    # Alert only when stock crosses from healthy to low
     if (
         previous_quantity > item.low_stock_threshold
         and item.quantity <= item.low_stock_threshold
     ):
-
         subject = "NEXUS Alert: Low Inventory Stock"
-
         body = f"""
 An inventory item has reached its low-stock threshold.
 
@@ -327,11 +279,7 @@ Low Stock Threshold: {item.low_stock_threshold}
 
 Please review and replenish the stock.
 """
-
-        sent, notification_status = send_notification(
-            subject,
-            body
-        )
+        sent, notification_status = send_notification(subject, body)
 
     return {
         "message": "Inventory quantity updated successfully",
@@ -344,7 +292,6 @@ Please review and replenish the stock.
 
 @app.get("/dashboard")
 def get_dashboard(db: Session = Depends(get_db)):
-
     shipments = db.query(models.Shipment).all()
     inventory = db.query(models.Inventory).all()
 
@@ -356,25 +303,14 @@ def get_dashboard(db: Session = Depends(get_db)):
     return {
         "shipment_summary": {
             "total_shipments": len(shipments),
-            "in_transit": sum(
-                1 for item in shipments
-                if item.status == "In Transit"
-            ),
-            "delayed": sum(
-                1 for item in shipments
-                if item.status == "Delayed"
-            ),
-            "delivered": sum(
-                1 for item in shipments
-                if item.status == "Delivered"
-            )
+            "in_transit": sum(1 for item in shipments if item.status == "In Transit"),
+            "delayed": sum(1 for item in shipments if item.status == "Delayed"),
+            "delivered": sum(1 for item in shipments if item.status == "Delivered")
         },
-
         "inventory_summary": {
             "total_inventory_items": len(inventory),
             "low_stock_items": len(low_stock_items)
         },
-
         "alerts": {
             "low_stock_alerts": [
                 {
@@ -393,7 +329,6 @@ def get_dashboard(db: Session = Depends(get_db)):
 
 @app.get("/reports")
 def get_reports(db: Session = Depends(get_db)):
-
     shipments = db.query(models.Shipment).all()
     inventory = db.query(models.Inventory).all()
 
@@ -403,24 +338,16 @@ def get_reports(db: Session = Depends(get_db)):
     ]
 
     shipment_status_summary = {
-        status: sum(
-            1 for shipment in shipments
-            if shipment.status == status
-        )
+        status: sum(1 for shipment in shipments if shipment.status == status)
         for status in [
-            "Registered",
-            "Dispatched",
-            "In Transit",
-            "Out for Delivery",
-            "Delivered",
-            "Delayed"
+            "Registered", "Dispatched", "In Transit",
+            "Out for Delivery", "Delivered", "Delayed"
         ]
     }
 
     return {
         "report_title": "NEXUS Operations Report",
         "generated_date": date.today(),
-
         "shipment_report": {
             "total_shipments": len(shipments),
             "status_summary": shipment_status_summary,
@@ -436,12 +363,9 @@ def get_reports(db: Session = Depends(get_db)):
                 for item in shipments
             ]
         },
-
         "inventory_report": {
             "total_inventory_items": len(inventory),
-            "total_stock_quantity": sum(
-                item.quantity for item in inventory
-            ),
+            "total_stock_quantity": sum(item.quantity for item in inventory),
             "low_stock_items": len(low_stock_items),
             "inventory_details": [
                 {
