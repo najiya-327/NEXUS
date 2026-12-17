@@ -23,6 +23,17 @@ pipeline {
             }
         }
 
+        stage('Backend Automated Tests') {
+            steps {
+                dir('backend') {
+                    bat 'python -m venv .jenkins-venv'
+                    bat '.jenkins-venv\\Scripts\\python.exe -m pip install -r requirements.txt'
+                    bat '.jenkins-venv\\Scripts\\python.exe -m pip install pytest httpx'
+                    bat '.jenkins-venv\\Scripts\\python.exe -m pytest tests/ -v'
+                }
+            }
+        }
+
         stage('Terraform Format') {
             steps {
                 dir('infrastructure/terraform') {
