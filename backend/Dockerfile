@@ -1,23 +1,29 @@
+
 FROM python:3.12-slim
 
 WORKDIR /app
 
+# Update system packages
+RUN apt-get update && apt-get upgrade -y && apt-get clean && rm -rf /var/lib/apt/lists/*
+
 # Install application dependencies
 COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir --upgrade pip setuptools
 
-RUN pip install --no-cache-dir -r requirements.txt
+# Create dedicated non-root user
+RUN groupadd --system --gid 10001 nexus \
+    && useradd --system --uid 10001 --gid nexus \
+       --home-dir /app --shell /usr/sbin/nologin nexus
 
-# Create a non-root user
-RUN useradd --create-home appuser
+# Copy application source code with correct ownership
+COPY --chown=nexus:nexus . .
 
-# Copy application files
-COPY . .
+# Prepare SQLite database directory
+RUN mkdir -p /app/data \
+    && chown -R nexus:nexus /app/data
 
-# Give application user ownership
-RUN chown -R appuser:appuser /app
-
-# Run as non-root user
-USER appuser
+# Run application as non-root user
+USER nexus:nexus
 
 EXPOSE 8000
 
