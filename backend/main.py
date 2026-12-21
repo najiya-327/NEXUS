@@ -1,17 +1,22 @@
 ﻿import os
-from fastapi import FastAPI, Depends, HTTPException
+import uuid
+from datetime import date
+from pathlib import Path
+
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from datetime import date
 
 import models
 from database import engine, get_db
 from notifications import send_notification
 from prometheus_fastapi_instrumentator import Instrumentator
 
-# Application Insights
 from azure.monitor.opentelemetry import configure_azure_monitor
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+from azure.identity import DefaultAzureCredential
+from azure.storage.blob import BlobServiceClient, ContentSettings
 
 
 # ---------------- DATABASE ----------------
@@ -24,7 +29,7 @@ models.Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title="NEXUS API",
     description="Intelligent Supply Chain Visibility and Operations Platform",
-    version="1.0.0"
+    version="1.1.0"
 )
 
 
@@ -42,6 +47,37 @@ Instrumentator().instrument(app).expose(
     endpoint="/metrics",
     include_in_schema=False
 )
+
+
+# ---------------- AZURE BLOB STORAGE ----------------
+
+STORAGE_ACCOUNT_URL = os.getenv(
+    "AZURE_STORAGE_ACCOUNT_URL",
+    "https://nexusapstorage2026.blob.core.windows.net"
+)
+
+CONTAINER_NAME = os.getenv(
+    "AZURE_STORAGE_CONTAINER",
+    "nexus-documents"
+)
+
+
+def get_blob_container():
+    try:
+        credential = DefaultAzureCredential()
+
+        blob_service = BlobServiceClient(
+            account_url=STORAGE_ACCOUNT_URL,
+            credential=credential
+        )
+
+        return blob_service.get_container_client(CONTAINER_NAME)
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Azure Blob Storage is currently unavailable"
+        ) from exc
 
 
 # ---------------- SCHEMAS ----------------
@@ -95,15 +131,22 @@ def health_check():
 # ---------------- SHIPMENT MANAGEMENT ----------------
 
 @app.post("/shipments")
-def create_shipment(shipment: ShipmentCreate, db: Session = Depends(get_db)):
+def create_shipment(
+    shipment: ShipmentCreate,
+    db: Session = Depends(get_db)
+):
     existing = db.query(models.Shipment).filter(
         models.Shipment.tracking_number == shipment.tracking_number
     ).first()
 
     if existing:
-        raise HTTPException(status_code=400, detail="Tracking number already exists")
+        raise HTTPException(
+            status_code=400,
+            detail="Tracking number already exists"
+        )
 
     new_shipment = models.Shipment(**shipment.model_dump())
+
     db.add(new_shipment)
     db.commit()
     db.refresh(new_shipment)
@@ -117,13 +160,19 @@ def get_shipments(db: Session = Depends(get_db)):
 
 
 @app.get("/shipments/{tracking_number}")
-def get_shipment(tracking_number: str, db: Session = Depends(get_db)):
+def get_shipment(
+    tracking_number: str,
+    db: Session = Depends(get_db)
+):
     shipment = db.query(models.Shipment).filter(
         models.Shipment.tracking_number == tracking_number
     ).first()
 
     if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Shipment not found"
+        )
 
     return shipment
 
@@ -135,19 +184,29 @@ def update_shipment_status(
     db: Session = Depends(get_db)
 ):
     allowed_statuses = [
-        "Registered", "Dispatched", "In Transit",
-        "Out for Delivery", "Delivered", "Delayed"
+        "Registered",
+        "Dispatched",
+        "In Transit",
+        "Out for Delivery",
+        "Delivered",
+        "Delayed"
     ]
 
     if update.new_status not in allowed_statuses:
-        raise HTTPException(status_code=400, detail="Invalid shipment status")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid shipment status"
+        )
 
     shipment = db.query(models.Shipment).filter(
         models.Shipment.tracking_number == tracking_number
     ).first()
 
     if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Shipment not found"
+        )
 
     previous_status = shipment.status
     shipment.status = update.new_status
@@ -159,6 +218,7 @@ def update_shipment_status(
 
     if update.new_status == "Delayed" and previous_status != "Delayed":
         subject = "NEXUS Alert: Shipment Delayed"
+
         body = f"""
 A shipment has been marked as delayed.
 
@@ -170,6 +230,7 @@ Expected Delivery: {shipment.expected_delivery}
 
 Please review the shipment status.
 """
+
         sent, notification_status = send_notification(subject, body)
 
     return {
@@ -190,7 +251,10 @@ def update_shipment_location(
     ).first()
 
     if not shipment:
-        raise HTTPException(status_code=404, detail="Shipment not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Shipment not found"
+        )
 
     shipment.latitude = location.latitude
     shipment.longitude = location.longitude
@@ -204,10 +268,135 @@ def update_shipment_location(
     }
 
 
+# ---------------- SHIPMENT DOCUMENTS ----------------
+
+@app.post("/shipments/{tracking_number}/documents")
+def upload_shipment_document(
+    tracking_number: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
+    shipment = db.query(models.Shipment).filter(
+        models.Shipment.tracking_number == tracking_number
+    ).first()
+
+    if not shipment:
+        raise HTTPException(
+            status_code=404,
+            detail="Shipment not found"
+        )
+
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required"
+        )
+
+    safe_filename = Path(file.filename).name
+
+    if safe_filename != file.filename or safe_filename in (".", ".."):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid filename"
+        )
+
+    allowed_extensions = {".pdf", ".png", ".jpg", ".jpeg"}
+
+    if Path(safe_filename).suffix.lower() not in allowed_extensions:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF, PNG and JPG documents are allowed"
+        )
+
+    blob_name = (
+        f"shipments/{tracking_number}/"
+        f"{uuid.uuid4().hex}_{safe_filename}"
+    )
+
+    container = get_blob_container()
+
+    try:
+        blob_client = container.get_blob_client(blob_name)
+
+        blob_client.upload_blob(
+            file.file,
+            overwrite=False,
+            metadata={
+                "tracking_number": tracking_number
+            },
+            content_settings=ContentSettings(
+                content_type=file.content_type or "application/octet-stream"
+            )
+        )
+
+        return {
+            "message": "Shipment document uploaded successfully",
+            "tracking_number": tracking_number,
+            "filename": safe_filename,
+            "blob_name": blob_name
+        }
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to upload shipment document"
+        ) from exc
+
+    finally:
+        file.file.close()
+
+
+@app.get("/shipments/{tracking_number}/documents")
+def list_shipment_documents(
+    tracking_number: str,
+    db: Session = Depends(get_db)
+):
+    shipment = db.query(models.Shipment).filter(
+        models.Shipment.tracking_number == tracking_number
+    ).first()
+
+    if not shipment:
+        raise HTTPException(
+            status_code=404,
+            detail="Shipment not found"
+        )
+
+    container = get_blob_container()
+
+    try:
+        prefix = f"shipments/{tracking_number}/"
+
+        documents = [
+            {
+                "filename": blob.name.split("/")[-1],
+                "blob_name": blob.name,
+                "size_bytes": blob.size
+            }
+            for blob in container.list_blobs(
+                name_starts_with=prefix
+            )
+        ]
+
+        return {
+            "tracking_number": tracking_number,
+            "total_documents": len(documents),
+            "documents": documents
+        }
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve shipment documents"
+        ) from exc
+
+
 # ---------------- INVENTORY MANAGEMENT ----------------
 
 @app.post("/inventory")
-def create_inventory(inventory: InventoryCreate, db: Session = Depends(get_db)):
+def create_inventory(
+    inventory: InventoryCreate,
+    db: Session = Depends(get_db)
+):
     new_inventory = models.Inventory(**inventory.model_dump())
 
     db.add(new_inventory)
@@ -218,6 +407,7 @@ def create_inventory(inventory: InventoryCreate, db: Session = Depends(get_db)):
 
     if new_inventory.quantity <= new_inventory.low_stock_threshold:
         subject = "NEXUS Alert: Low Inventory Stock"
+
         body = f"""
 A new inventory item has been registered with low stock.
 
@@ -228,6 +418,7 @@ Low Stock Threshold: {new_inventory.low_stock_threshold}
 
 Please review and replenish the stock.
 """
+
         sent, notification_status = send_notification(subject, body)
 
     return {
@@ -273,7 +464,10 @@ def update_inventory_quantity(
     ).first()
 
     if not item:
-        raise HTTPException(status_code=404, detail="Inventory item not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Inventory item not found"
+        )
 
     previous_quantity = item.quantity
     item.quantity = update.quantity
@@ -288,6 +482,7 @@ def update_inventory_quantity(
         and item.quantity <= item.low_stock_threshold
     ):
         subject = "NEXUS Alert: Low Inventory Stock"
+
         body = f"""
 An inventory item has reached its low-stock threshold.
 
@@ -298,6 +493,7 @@ Low Stock Threshold: {item.low_stock_threshold}
 
 Please review and replenish the stock.
 """
+
         sent, notification_status = send_notification(subject, body)
 
     return {
@@ -322,9 +518,18 @@ def get_dashboard(db: Session = Depends(get_db)):
     return {
         "shipment_summary": {
             "total_shipments": len(shipments),
-            "in_transit": sum(1 for item in shipments if item.status == "In Transit"),
-            "delayed": sum(1 for item in shipments if item.status == "Delayed"),
-            "delivered": sum(1 for item in shipments if item.status == "Delivered")
+            "in_transit": sum(
+                1 for item in shipments
+                if item.status == "In Transit"
+            ),
+            "delayed": sum(
+                1 for item in shipments
+                if item.status == "Delayed"
+            ),
+            "delivered": sum(
+                1 for item in shipments
+                if item.status == "Delivered"
+            )
         },
         "inventory_summary": {
             "total_inventory_items": len(inventory),
@@ -357,10 +562,17 @@ def get_reports(db: Session = Depends(get_db)):
     ]
 
     shipment_status_summary = {
-        status: sum(1 for shipment in shipments if shipment.status == status)
+        status: sum(
+            1 for shipment in shipments
+            if shipment.status == status
+        )
         for status in [
-            "Registered", "Dispatched", "In Transit",
-            "Out for Delivery", "Delivered", "Delayed"
+            "Registered",
+            "Dispatched",
+            "In Transit",
+            "Out for Delivery",
+            "Delivered",
+            "Delayed"
         ]
     }
 
@@ -384,7 +596,9 @@ def get_reports(db: Session = Depends(get_db)):
         },
         "inventory_report": {
             "total_inventory_items": len(inventory),
-            "total_stock_quantity": sum(item.quantity for item in inventory),
+            "total_stock_quantity": sum(
+                item.quantity for item in inventory
+            ),
             "low_stock_items": len(low_stock_items),
             "inventory_details": [
                 {
