@@ -1,4 +1,5 @@
-﻿from fastapi import FastAPI, Depends, HTTPException
+﻿import os
+from fastapi import FastAPI, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from datetime import date
@@ -8,8 +9,17 @@ from database import engine, get_db
 from notifications import send_notification
 from prometheus_fastapi_instrumentator import Instrumentator
 
+# Application Insights
+from azure.monitor.opentelemetry import configure_azure_monitor
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+
+# ---------------- DATABASE ----------------
 
 models.Base.metadata.create_all(bind=engine)
+
+
+# ---------------- FASTAPI APPLICATION ----------------
 
 app = FastAPI(
     title="NEXUS API",
@@ -17,7 +27,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Prometheus monitoring
+
+# ---------------- APPLICATION INSIGHTS ----------------
+
+if os.getenv("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+    configure_azure_monitor()
+    FastAPIInstrumentor.instrument_app(app)
+
+
+# ---------------- PROMETHEUS MONITORING ----------------
+
 Instrumentator().instrument(app).expose(
     app,
     endpoint="/metrics",
