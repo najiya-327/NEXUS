@@ -1,3 +1,4 @@
+Replace your entire Jenkinsfile with the content below. Copy from `pipeline {` to the final `}` only.
 
 pipeline {
     agent any
@@ -6,10 +7,16 @@ pipeline {
         PROJECT_NAME = 'NEXUS'
         DOCKER_BACKEND_IMAGE = 'nexus-backend'
         DOCKER_FRONTEND_IMAGE = 'nexus-frontend'
+
         DOCKER_CLI = 'C:/Users/Lenovo/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe'
         AZURE_CLI = 'C:/Program Files/Microsoft SDKs/Azure/CLI2/wbin/az.cmd'
+
         AZURE_TENANT_ID = 'dd80df98-5bcf-4b69-9eaf-1e0177782169'
         AZURE_SUBSCRIPTION_ID = 'ec7525ad-0795-48b9-95f8-2e397ff4af3a'
+
+        ACR_NAME = 'nexusap2026registry'
+        ACR_LOGIN_SERVER = 'nexusap2026registry.azurecr.io'
+        RESOURCE_GROUP = 'nexus-resource-group'
     }
 
     stages {
@@ -97,6 +104,28 @@ pipeline {
         stage('Build Frontend Docker Image') {
             steps {
                 bat '"%DOCKER_CLI%" build -t %DOCKER_FRONTEND_IMAGE% ./frontend'
+            }
+        }
+
+        stage('Push Images to ACR') {
+            steps {
+                bat '''
+                    @echo off
+                    "%AZURE_CLI%" acr login --name %ACR_NAME%
+                    if errorlevel 1 exit /b 1
+
+                    "%DOCKER_CLI%" tag %DOCKER_BACKEND_IMAGE%:latest %ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%
+                    if errorlevel 1 exit /b 1
+
+                    "%DOCKER_CLI%" tag %DOCKER_FRONTEND_IMAGE%:latest %ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%
+                    if errorlevel 1 exit /b 1
+
+                    "%DOCKER_CLI%" push %ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%
+                    if errorlevel 1 exit /b 1
+
+                    "%DOCKER_CLI%" push %ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%
+                    if errorlevel 1 exit /b 1
+                '''
             }
         }
 
