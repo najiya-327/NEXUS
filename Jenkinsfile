@@ -140,17 +140,41 @@ pipeline {
                 bat '''
                     @echo off
 
+                    echo ======================================
                     echo Deploying NEXUS Backend...
+                    echo ======================================
 
-                    "%AZURE_CLI%" containerapp update --name nexus-backend --resource-group "%RESOURCE_GROUP%" --image "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%"
+                    "%AZURE_CLI%" containerapp update --name nexus-backend --resource-group "%RESOURCE_GROUP%" --image "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%" --output none
                     if errorlevel 1 exit /b 1
 
+                    echo Backend deployment command completed.
+
+                    echo ======================================
                     echo Deploying NEXUS Frontend...
+                    echo ======================================
 
-                    "%AZURE_CLI%" containerapp update --name nexus-frontend --resource-group "%RESOURCE_GROUP%" --image "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%"
+                    "%AZURE_CLI%" containerapp update --name nexus-frontend --resource-group "%RESOURCE_GROUP%" --image "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%" --output none
                     if errorlevel 1 exit /b 1
 
+                    echo Frontend deployment command completed.
+
+                    echo ======================================
+                    echo Verifying Backend Deployment...
+                    echo ======================================
+
+                    "%AZURE_CLI%" containerapp show --name nexus-backend --resource-group "%RESOURCE_GROUP%" --query "{name:name,provisioningState:properties.provisioningState,latestRevision:properties.latestRevisionName,readyRevision:properties.latestReadyRevisionName,image:properties.template.containers[0].image,fqdn:properties.configuration.ingress.fqdn}" --output json
+                    if errorlevel 1 exit /b 1
+
+                    echo ======================================
+                    echo Verifying Frontend Deployment...
+                    echo ======================================
+
+                    "%AZURE_CLI%" containerapp show --name nexus-frontend --resource-group "%RESOURCE_GROUP%" --query "{name:name,provisioningState:properties.provisioningState,latestRevision:properties.latestRevisionName,readyRevision:properties.latestReadyRevisionName,image:properties.template.containers[0].image,fqdn:properties.configuration.ingress.fqdn}" --output json
+                    if errorlevel 1 exit /b 1
+
+                    echo ======================================
                     echo Both Container Apps deployment commands completed.
+                    echo ======================================
                 '''
             }
         }
