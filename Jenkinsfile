@@ -154,8 +154,8 @@ pipeline {
                         @echo off
 
                         call "%AZURE_CLI%" login --service-principal ^
-                            -u "%AZURE_CLIENT_ID%" ^
-                            -p "%AZURE_CLIENT_SECRET%" ^
+                            --username "%AZURE_CLIENT_ID%" ^
+                            --password="%AZURE_CLIENT_SECRET%" ^
                             --tenant "%AZURE_TENANT_ID%"
 
                         if errorlevel 1 exit /b 1
