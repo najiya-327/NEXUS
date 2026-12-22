@@ -57,6 +57,12 @@ pipeline {
             }
         }
 
+        stage('Verify Azure CLI') {
+            steps {
+                bat '"C:\\Program Files\\Microsoft SDKs\\Azure\\CLI2\\wbin\\az.cmd" version'
+            }
+        }
+
         stage('Build Backend Docker Image') {
             steps {
                 bat '"%DOCKER_CLI%" build -t %DOCKER_BACKEND_IMAGE% ./backend'
