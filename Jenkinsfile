@@ -1,4 +1,4 @@
-
+```groovy
 pipeline {
     agent any
 
@@ -76,8 +76,12 @@ pipeline {
                 )]) {
                     bat '''
                         @echo off
-                        "%AZURE_CLI%" login --service-principal --username "%AZURE_CLIENT_ID%" --password "%AZURE_CLIENT_SECRET%" --tenant "%AZURE_TENANT_ID%" --output none
+                        "%AZURE_CLI%" login --service-principal --username="%AZURE_CLIENT_ID%" --password="%AZURE_CLIENT_SECRET%" --tenant="%AZURE_TENANT_ID%" --output none
+                        if errorlevel 1 exit /b 1
+
                         "%AZURE_CLI%" account set --subscription "%AZURE_SUBSCRIPTION_ID%"
+                        if errorlevel 1 exit /b 1
+
                         "%AZURE_CLI%" account show --query name -o tsv
                     '''
                 }
@@ -117,3 +121,4 @@ pipeline {
         }
     }
 }
+```
