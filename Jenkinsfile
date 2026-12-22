@@ -1,3 +1,4 @@
+```groovy
 pipeline {
     agent any
 
@@ -6,6 +7,9 @@ pipeline {
         DOCKER_BACKEND_IMAGE = 'nexus-backend'
         DOCKER_FRONTEND_IMAGE = 'nexus-frontend'
         DOCKER_CLI = 'C:/Users/Lenovo/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe'
+        AZURE_CLI = 'C:/Program Files/Microsoft SDKs/Azure/CLI2/wbin/az.cmd'
+        AZURE_TENANT_ID = 'dd80df98-5bcf-4b69-9eaf-1e0177782169'
+        AZURE_SUBSCRIPTION_ID = 'ec7525ad-0795-48b9-95f8-2e397ff4af3a'
     }
 
     stages {
@@ -59,7 +63,24 @@ pipeline {
 
         stage('Verify Azure CLI') {
             steps {
-                bat '"C:\\Program Files\\Microsoft SDKs\\Azure\\CLI2\\wbin\\az.cmd" version'
+                bat '"%AZURE_CLI%" version'
+            }
+        }
+
+        stage('Azure Login') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'nexus-azure-sp',
+                    usernameVariable: 'AZURE_CLIENT_ID',
+                    passwordVariable: 'AZURE_CLIENT_SECRET'
+                )]) {
+                    bat '''
+                        @echo off
+                        "%AZURE_CLI%" login --service-principal --username "%AZURE_CLIENT_ID%" --password "%AZURE_CLIENT_SECRET%" --tenant "%AZURE_TENANT_ID%" --output none
+                        "%AZURE_CLI%" account set --subscription "%AZURE_SUBSCRIPTION_ID%"
+                        "%AZURE_CLI%" account show --query name -o tsv
+                    '''
+                }
             }
         }
 
@@ -96,3 +117,4 @@ pipeline {
         }
     }
 }
+```
