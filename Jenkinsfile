@@ -1,4 +1,3 @@
-Replace your entire Jenkinsfile with the content below. Copy from `pipeline {` to the final `}` only.
 
 pipeline {
     agent any
