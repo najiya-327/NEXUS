@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -132,6 +131,26 @@ pipeline {
                     if errorlevel 1 exit /b 1
 
                     "%DOCKER_CLI%" logout %ACR_LOGIN_SERVER%
+                '''
+            }
+        }
+
+        stage('Deploy to Azure Container Apps') {
+            steps {
+                bat '''
+                    @echo off
+
+                    echo Deploying NEXUS Backend...
+
+                    "%AZURE_CLI%" containerapp update --name nexus-backend --resource-group "%RESOURCE_GROUP%" --image "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%"
+                    if errorlevel 1 exit /b 1
+
+                    echo Deploying NEXUS Frontend...
+
+                    "%AZURE_CLI%" containerapp update --name nexus-frontend --resource-group "%RESOURCE_GROUP%" --image "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%"
+                    if errorlevel 1 exit /b 1
+
+                    echo Both Container Apps deployment commands completed.
                 '''
             }
         }
