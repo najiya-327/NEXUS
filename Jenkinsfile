@@ -82,6 +82,7 @@ pipeline {
                 )]) {
                     bat '''
                         @echo off
+
                         "%AZURE_CLI%" login --service-principal --username="%AZURE_CLIENT_ID%" --password="%AZURE_CLIENT_SECRET%" --tenant="%AZURE_TENANT_ID%" --output none
                         if errorlevel 1 exit /b 1
 
@@ -96,13 +97,13 @@ pipeline {
 
         stage('Build Backend Docker Image') {
             steps {
-                bat '"%DOCKER_CLI%" build -t %DOCKER_BACKEND_IMAGE% ./backend'
+                bat '"%DOCKER_CLI%" build -t %DOCKER_BACKEND_IMAGE%:latest ./backend'
             }
         }
 
         stage('Build Frontend Docker Image') {
             steps {
-                bat '"%DOCKER_CLI%" build -t %DOCKER_FRONTEND_IMAGE% ./frontend'
+                bat '"%DOCKER_CLI%" build -t %DOCKER_FRONTEND_IMAGE%:latest ./frontend'
             }
         }
 
@@ -110,7 +111,12 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    "%AZURE_CLI%" acr login --name %ACR_NAME%
+
+                    for /f "delims=" %%i in ('"%AZURE_CLI%" acr login --name %ACR_NAME% --expose-token --query accessToken -o tsv') do set ACR_TOKEN=%%i
+
+                    if not defined ACR_TOKEN exit /b 1
+
+                    "%DOCKER_CLI%" login %ACR_LOGIN_SERVER% --username 00000000-0000-0000-0000-000000000000 --password "%ACR_TOKEN%"
                     if errorlevel 1 exit /b 1
 
                     "%DOCKER_CLI%" tag %DOCKER_BACKEND_IMAGE%:latest %ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%
@@ -124,6 +130,8 @@ pipeline {
 
                     "%DOCKER_CLI%" push %ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%
                     if errorlevel 1 exit /b 1
+
+                    "%DOCKER_CLI%" logout %ACR_LOGIN_SERVER%
                 '''
             }
         }
