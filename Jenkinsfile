@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -166,21 +165,9 @@ pipeline {
                 bat '''
                     @echo off
 
-                    echo Obtaining ACR access token...
+                    echo Logging in to Azure Container Registry...
 
-                    for /f "tokens=*" %%i in ('call "%AZURE_CLI%" acr login --name "%ACR_NAME%" --expose-token --query accessToken -o tsv') do set "ACR_TOKEN=%%i"
-
-                    if not defined ACR_TOKEN (
-                        echo Failed to obtain ACR token.
-                        exit /b 1
-                    )
-
-                    echo Logging in to ACR...
-
-                    echo %ACR_TOKEN% | "%DOCKER_CLI%" login "%ACR_LOGIN_SERVER%" ^
-                        --username 00000000-0000-0000-0000-000000000000 ^
-                        --password-stdin
-
+                    call "%AZURE_CLI%" acr login --name "%ACR_NAME%"
                     if errorlevel 1 exit /b 1
 
                     echo Tagging backend image...
