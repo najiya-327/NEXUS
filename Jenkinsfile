@@ -10,9 +10,11 @@ pipeline {
         DOCKER_CLI = 'C:/Users/Lenovo/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe'
         AZURE_CLI = 'C:/Program Files/Microsoft SDKs/Azure/CLI2/wbin/az.cmd'
 
+        // Make Docker available to Azure CLI
+        PATH+DOCKER = 'C:\\Users\\Lenovo\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
+
         AZURE_TENANT_ID = 'dd80df98-5bcf-4b69-9eaf-1e0177782169'
         AZURE_SUBSCRIPTION_ID = 'ec7525ad-0795-48b9-95f8-2e397ff4af3a'
-
         RESOURCE_GROUP = 'nexus-resource-group'
 
         ACR_NAME = 'nexusap2026registry'
@@ -31,7 +33,6 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-
                     if not exist backend exit /b 1
                     if not exist frontend exit /b 1
                     if not exist infrastructure\\terraform exit /b 1
@@ -45,7 +46,6 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-
                     if not exist .jenkins-venv\\Scripts\\python.exe (
                         python -m venv .jenkins-venv
                     )
@@ -57,7 +57,6 @@ pipeline {
                     if errorlevel 1 exit /b 1
 
                     cd backend
-
                     ..\\.jenkins-venv\\Scripts\\python.exe -m pytest tests\\ -v
                     if errorlevel 1 exit /b 1
                 '''
@@ -118,7 +117,6 @@ pipeline {
                 ]) {
                     bat '''
                         @echo off
-
                         call "%AZURE_CLI%" login --service-principal ^
                             --username "%AZURE_CLIENT_ID%" ^
                             --password="%AZURE_CLIENT_SECRET%" ^
@@ -164,6 +162,10 @@ pipeline {
             steps {
                 bat '''
                     @echo off
+
+                    echo Checking Docker PATH...
+                    where docker
+                    if errorlevel 1 exit /b 1
 
                     echo Logging in to Azure Container Registry...
 
