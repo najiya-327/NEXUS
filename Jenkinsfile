@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -23,33 +24,18 @@ pipeline {
 
         stage('Start Pipeline') {
             steps {
-                echo '======================================'
                 echo 'Starting NEXUS CI/CD Pipeline'
-                echo '======================================'
             }
         }
 
         stage('Verify Source Code') {
             steps {
-                echo 'Checking NEXUS project structure...'
-
                 bat '''
                     @echo off
 
-                    if not exist backend (
-                        echo Backend folder missing
-                        exit /b 1
-                    )
-
-                    if not exist frontend (
-                        echo Frontend folder missing
-                        exit /b 1
-                    )
-
-                    if not exist infrastructure\\terraform (
-                        echo Terraform folder missing
-                        exit /b 1
-                    )
+                    if not exist backend exit /b 1
+                    if not exist frontend exit /b 1
+                    if not exist infrastructure\\terraform exit /b 1
 
                     echo NEXUS project structure verified.
                 '''
@@ -58,8 +44,6 @@ pipeline {
 
         stage('Backend Automated Tests') {
             steps {
-                echo 'Running NEXUS backend automated tests...'
-
                 bat '''
                     @echo off
 
@@ -83,21 +67,14 @@ pipeline {
 
         stage('Terraform Format') {
             steps {
-                echo 'Checking Terraform formatting...'
-
                 dir('infrastructure/terraform') {
-                    bat '''
-                        terraform fmt -check -recursive
-                        if errorlevel 1 exit /b 1
-                    '''
+                    bat 'terraform fmt -check -recursive'
                 }
             }
         }
 
         stage('Terraform Validate') {
             steps {
-                echo 'Validating Terraform configuration...'
-
                 dir('infrastructure/terraform') {
                     bat '''
                         terraform init -backend=false
@@ -112,11 +89,7 @@ pipeline {
 
         stage('Verify Docker') {
             steps {
-                echo 'Checking Docker availability...'
-
                 bat '''
-                    @echo off
-
                     "%DOCKER_CLI%" --version
                     if errorlevel 1 exit /b 1
 
@@ -128,11 +101,7 @@ pipeline {
 
         stage('Verify Azure CLI') {
             steps {
-                echo 'Checking Azure CLI availability...'
-
                 bat '''
-                    @echo off
-
                     call "%AZURE_CLI%" --version
                     if errorlevel 1 exit /b 1
                 '''
@@ -141,8 +110,6 @@ pipeline {
 
         stage('Azure Login') {
             steps {
-                echo 'Authenticating with Azure...'
-
                 withCredentials([
                     usernamePassword(
                         credentialsId: 'nexus-azure-sp',
@@ -156,7 +123,8 @@ pipeline {
                         call "%AZURE_CLI%" login --service-principal ^
                             --username "%AZURE_CLIENT_ID%" ^
                             --password="%AZURE_CLIENT_SECRET%" ^
-                            --tenant "%AZURE_TENANT_ID%"
+                            --tenant "%AZURE_TENANT_ID%" ^
+                            --output none
 
                         if errorlevel 1 exit /b 1
 
@@ -171,11 +139,7 @@ pipeline {
 
         stage('Build Backend Docker Image') {
             steps {
-                echo 'Building NEXUS backend image...'
-
                 bat '''
-                    @echo off
-
                     "%DOCKER_CLI%" build ^
                         -t "%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%" ^
                         -f backend\\Dockerfile backend
@@ -187,11 +151,7 @@ pipeline {
 
         stage('Build Frontend Docker Image') {
             steps {
-                echo 'Building NEXUS frontend image...'
-
                 bat '''
-                    @echo off
-
                     "%DOCKER_CLI%" build ^
                         -t "%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%" ^
                         -f frontend\\Dockerfile frontend
@@ -203,42 +163,44 @@ pipeline {
 
         stage('Push Images to ACR') {
             steps {
-                echo 'Logging in to Azure Container Registry...'
-
                 bat '''
                     @echo off
 
-                    call "%AZURE_CLI%" acr login --name "%ACR_NAME%"
+                    echo Obtaining ACR access token...
+
+                    for /f "tokens=*" %%i in ('call "%AZURE_CLI%" acr login --name "%ACR_NAME%" --expose-token --query accessToken -o tsv') do set "ACR_TOKEN=%%i"
+
+                    if not defined ACR_TOKEN (
+                        echo Failed to obtain ACR token.
+                        exit /b 1
+                    )
+
+                    echo Logging in to ACR...
+
+                    echo %ACR_TOKEN% | "%DOCKER_CLI%" login "%ACR_LOGIN_SERVER%" ^
+                        --username 00000000-0000-0000-0000-000000000000 ^
+                        --password-stdin
+
                     if errorlevel 1 exit /b 1
 
                     echo Tagging backend image...
 
-                    "%DOCKER_CLI%" tag ^
-                        "%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%" ^
-                        "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%"
-
+                    "%DOCKER_CLI%" tag "%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%" "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%"
                     if errorlevel 1 exit /b 1
 
                     echo Tagging frontend image...
 
-                    "%DOCKER_CLI%" tag ^
-                        "%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%" ^
-                        "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%"
-
+                    "%DOCKER_CLI%" tag "%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%" "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%"
                     if errorlevel 1 exit /b 1
 
                     echo Pushing backend image...
 
-                    "%DOCKER_CLI%" push ^
-                        "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%"
-
+                    "%DOCKER_CLI%" push "%ACR_LOGIN_SERVER%/%DOCKER_BACKEND_IMAGE%:%BUILD_NUMBER%"
                     if errorlevel 1 exit /b 1
 
                     echo Pushing frontend image...
 
-                    "%DOCKER_CLI%" push ^
-                        "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%"
-
+                    "%DOCKER_CLI%" push "%ACR_LOGIN_SERVER%/%DOCKER_FRONTEND_IMAGE%:%BUILD_NUMBER%"
                     if errorlevel 1 exit /b 1
 
                     echo Both images pushed successfully.
@@ -248,14 +210,10 @@ pipeline {
 
         stage('Deploy to Azure Container Apps') {
             steps {
-                echo 'Deploying NEXUS applications...'
-
                 bat '''
                     @echo off
 
-                    echo ======================================
                     echo Deploying NEXUS Backend...
-                    echo ======================================
 
                     call "%AZURE_CLI%" containerapp update ^
                         --name nexus-backend ^
@@ -265,11 +223,7 @@ pipeline {
 
                     if errorlevel 1 exit /b 1
 
-                    echo Backend deployment command completed.
-
-                    echo ======================================
                     echo Deploying NEXUS Frontend...
-                    echo ======================================
 
                     call "%AZURE_CLI%" containerapp update ^
                         --name nexus-frontend ^
@@ -279,11 +233,7 @@ pipeline {
 
                     if errorlevel 1 exit /b 1
 
-                    echo Frontend deployment command completed.
-
-                    echo ======================================
                     echo Verifying Backend...
-                    echo ======================================
 
                     call "%AZURE_CLI%" containerapp show ^
                         --name nexus-backend ^
@@ -293,9 +243,7 @@ pipeline {
 
                     if errorlevel 1 exit /b 1
 
-                    echo ======================================
                     echo Verifying Frontend...
-                    echo ======================================
 
                     call "%AZURE_CLI%" containerapp show ^
                         --name nexus-frontend ^
@@ -305,16 +253,14 @@ pipeline {
 
                     if errorlevel 1 exit /b 1
 
-                    echo Both NEXUS deployment commands completed.
+                    echo NEXUS deployment commands completed.
                 '''
             }
         }
 
         stage('Pipeline Completed') {
             steps {
-                echo '======================================'
-                echo 'NEXUS CI/CD Pipeline Completed'
-                echo '======================================'
+                echo 'NEXUS CI/CD Pipeline Completed Successfully.'
             }
         }
     }
