@@ -11,7 +11,7 @@ pipeline {
         AZURE_CLI = 'C:/Program Files/Microsoft SDKs/Azure/CLI2/wbin/az.cmd'
 
         // Make Docker available to Azure CLI
-        PATH+DOCKER = 'C:\\Users\\Lenovo\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin'
+        PATH = "C:\\Users\\Lenovo\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
 
         AZURE_TENANT_ID = 'dd80df98-5bcf-4b69-9eaf-1e0177782169'
         AZURE_SUBSCRIPTION_ID = 'ec7525ad-0795-48b9-95f8-2e397ff4af3a'
