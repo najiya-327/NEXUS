@@ -29,10 +29,10 @@ function App() {
     expected_delivery: "",
   });
 
+  // Updated location form
   const [locationForm, setLocationForm] = useState({
     tracking_number: "",
-    latitude: "",
-    longitude: "",
+    location: "",
   });
 
   const [inventoryForm, setInventoryForm] = useState({
@@ -153,7 +153,7 @@ function App() {
     }
   }
 
-  // Update shipment location
+  // Update shipment location using a location name
   async function updateLocation(event) {
     event.preventDefault();
 
@@ -164,8 +164,7 @@ function App() {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            latitude: Number(locationForm.latitude),
-            longitude: Number(locationForm.longitude),
+            location: locationForm.location.trim(),
           }),
         }
       );
@@ -178,8 +177,7 @@ function App() {
 
       setLocationForm({
         tracking_number: "",
-        latitude: "",
-        longitude: "",
+        location: "",
       });
 
       showMessage("Shipment location updated successfully!");
@@ -425,6 +423,7 @@ function App() {
                   <th>Product</th>
                   <th>Origin</th>
                   <th>Destination</th>
+                  <th>Current Location</th>
                   <th>Status</th>
                   <th>Update Status</th>
                 </tr>
@@ -437,6 +436,7 @@ function App() {
                     <td>{shipment.product_name}</td>
                     <td>{shipment.origin}</td>
                     <td>{shipment.destination}</td>
+                    <td>{shipment.location || "Not updated"}</td>
                     <td>{shipment.status}</td>
                     <td>
                       <select
@@ -460,7 +460,7 @@ function App() {
 
                 {shipments.length === 0 && (
                   <tr>
-                    <td colSpan="6">No shipments registered yet.</td>
+                    <td colSpan="7">No shipments registered yet.</td>
                   </tr>
                 )}
               </tbody>
@@ -495,33 +495,15 @@ function App() {
               ))}
             </select>
 
+            {/* New location text input */}
             <input
-              type="number"
-              step="any"
-              placeholder="Latitude"
-              min="-90"
-              max="90"
-              value={locationForm.latitude}
+              type="text"
+              placeholder="Enter Current Location (e.g. Chennai)"
+              value={locationForm.location}
               onChange={(e) =>
                 setLocationForm({
                   ...locationForm,
-                  latitude: e.target.value,
-                })
-              }
-              required
-            />
-
-            <input
-              type="number"
-              step="any"
-              placeholder="Longitude"
-              min="-180"
-              max="180"
-              value={locationForm.longitude}
-              onChange={(e) =>
-                setLocationForm({
-                  ...locationForm,
-                  longitude: e.target.value,
+                  location: e.target.value,
                 })
               }
               required

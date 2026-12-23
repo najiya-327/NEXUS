@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 import models
@@ -22,6 +23,25 @@ from azure.storage.blob import BlobServiceClient, ContentSettings
 # ---------------- DATABASE ----------------
 
 models.Base.metadata.create_all(bind=engine)
+
+
+# Add location column to existing databases if missing
+inspector = inspect(engine)
+
+if "shipments" in inspector.get_table_names():
+    shipment_columns = [
+        column["name"]
+        for column in inspector.get_columns("shipments")
+    ]
+
+    if "location" not in shipment_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE shipments "
+                    "ADD COLUMN location VARCHAR(255)"
+                )
+            )
 
 
 # ---------------- FASTAPI APPLICATION ----------------
@@ -95,8 +115,7 @@ class ShipmentStatusUpdate(BaseModel):
 
 
 class ShipmentLocationUpdate(BaseModel):
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
+    location: str = Field(min_length=1, max_length=255)
 
 
 class InventoryCreate(BaseModel):
@@ -256,8 +275,15 @@ def update_shipment_location(
             detail="Shipment not found"
         )
 
-    shipment.latitude = location.latitude
-    shipment.longitude = location.longitude
+    location_name = location.location.strip()
+
+    if not location_name:
+        raise HTTPException(
+            status_code=400,
+            detail="Location cannot be empty"
+        )
+
+    shipment.location = location_name
 
     db.commit()
     db.refresh(shipment)
@@ -588,6 +614,7 @@ def get_reports(db: Session = Depends(get_db)):
                     "product_name": item.product_name,
                     "origin": item.origin,
                     "destination": item.destination,
+                    "location": item.location,
                     "status": item.status,
                     "expected_delivery": item.expected_delivery
                 }

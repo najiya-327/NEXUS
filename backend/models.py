@@ -13,6 +13,11 @@ class Shipment(Base):
     destination = Column(String, nullable=False)
     expected_delivery = Column(Date, nullable=False)
     status = Column(String, default="Registered")
+
+    # Current shipment location
+    location = Column(String, nullable=True)
+
+    # Retained for compatibility with existing records
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
 
