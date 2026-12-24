@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import "./App.css";
 
@@ -12,6 +11,21 @@ const shipmentStatuses = [
   "Delivered",
   "Delayed",
 ];
+
+// Reusable API request handler
+async function apiRequest(endpoint, options = {}) {
+  const response = await fetch(`${API}${endpoint}`, options);
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.detail || data.message || "Something went wrong. Please try again."
+    );
+  }
+
+  return data;
+}
 
 function App() {
   const [dashboard, setDashboard] = useState(null);
@@ -45,38 +59,22 @@ function App() {
 
   const [stockUpdates, setStockUpdates] = useState({});
 
-  // Load dashboard, shipment, inventory, reports and predictions
+  // Load dashboard and application data
   async function loadData() {
     try {
       const [
-        dashboardRes,
-        shipmentRes,
-        inventoryRes,
-        reportsRes,
-        predictionRes,
+        dashboardData,
+        shipmentData,
+        inventoryData,
+        reportsData,
+        predictionData,
       ] = await Promise.all([
-        fetch(`${API}/dashboard`),
-        fetch(`${API}/shipments`),
-        fetch(`${API}/inventory`),
-        fetch(`${API}/reports`),
-        fetch(`${API}/delay-predictions`),
+        apiRequest("/dashboard"),
+        apiRequest("/shipments"),
+        apiRequest("/inventory"),
+        apiRequest("/reports"),
+        apiRequest("/delay-predictions"),
       ]);
-
-      if (
-        !dashboardRes.ok ||
-        !shipmentRes.ok ||
-        !inventoryRes.ok ||
-        !reportsRes.ok ||
-        !predictionRes.ok
-      ) {
-        throw new Error("Unable to load NEXUS data.");
-      }
-
-      const dashboardData = await dashboardRes.json();
-      const shipmentData = await shipmentRes.json();
-      const inventoryData = await inventoryRes.json();
-      const reportsData = await reportsRes.json();
-      const predictionData = await predictionRes.json();
 
       setDashboard(dashboardData);
       setShipments(shipmentData);
@@ -89,22 +87,56 @@ function App() {
     }
   }
 
+  // Initial data loading
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+
+    async function fetchInitialData() {
+      try {
+        const [
+          dashboardData,
+          shipmentData,
+          inventoryData,
+          reportsData,
+          predictionData,
+        ] = await Promise.all([
+          apiRequest("/dashboard"),
+          apiRequest("/shipments"),
+          apiRequest("/inventory"),
+          apiRequest("/reports"),
+          apiRequest("/delay-predictions"),
+        ]);
+
+        if (cancelled) return;
+
+        setDashboard(dashboardData);
+        setShipments(shipmentData);
+        setInventory(inventoryData);
+        setReports(reportsData);
+        setDelayPredictions(predictionData);
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      }
+    }
+
+    fetchInitialData();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function showMessage(text) {
     setMessage(text);
     setError("");
-
-    setTimeout(() => setMessage(""), 4000);
   }
 
   function showError(text) {
     setError(text);
     setMessage("");
-
-    setTimeout(() => setError(""), 5000);
   }
 
   // Register shipment
@@ -112,17 +144,11 @@ function App() {
     event.preventDefault();
 
     try {
-      const response = await fetch(`${API}/shipments`, {
+      await apiRequest("/shipments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(shipmentForm),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Shipment registration failed.");
-      }
 
       setShipmentForm({
         tracking_number: "",
@@ -142,20 +168,14 @@ function App() {
   // Update shipment status
   async function updateStatus(trackingNumber, newStatus) {
     try {
-      const response = await fetch(
-        `${API}/shipments/${trackingNumber}/status`,
+      await apiRequest(
+        `/shipments/${encodeURIComponent(trackingNumber)}/status`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ new_status: newStatus }),
         }
       );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Status update failed.");
-      }
 
       showMessage("Shipment status updated successfully!");
       await loadData();
@@ -169,8 +189,8 @@ function App() {
     event.preventDefault();
 
     try {
-      const response = await fetch(
-        `${API}/shipments/${locationForm.tracking_number}/location`,
+      await apiRequest(
+        `/shipments/${encodeURIComponent(locationForm.tracking_number)}/location`,
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -179,12 +199,6 @@ function App() {
           }),
         }
       );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Location update failed.");
-      }
 
       setLocationForm({
         tracking_number: "",
@@ -203,24 +217,16 @@ function App() {
     event.preventDefault();
 
     try {
-      const response = await fetch(`${API}/inventory`, {
+      await apiRequest("/inventory", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           product_name: inventoryForm.product_name,
           warehouse_name: inventoryForm.warehouse_name,
           quantity: Number(inventoryForm.quantity),
-          low_stock_threshold: Number(
-            inventoryForm.low_stock_threshold
-          ),
+          low_stock_threshold: Number(inventoryForm.low_stock_threshold),
         }),
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Inventory registration failed.");
-      }
 
       setInventoryForm({
         product_name: "",
@@ -245,21 +251,17 @@ function App() {
       return;
     }
 
+    if (!Number.isFinite(Number(quantity)) || Number(quantity) < 0) {
+      showError("Please enter a valid non-negative quantity.");
+      return;
+    }
+
     try {
-      const response = await fetch(
-        `${API}/inventory/${inventoryId}/quantity`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quantity: Number(quantity) }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Stock update failed.");
-      }
+      await apiRequest(`/inventory/${inventoryId}/quantity`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quantity: Number(quantity) }),
+      });
 
       setStockUpdates((previous) => ({
         ...previous,
@@ -283,6 +285,7 @@ function App() {
   const predictionSummary = delayPredictions?.summary || {};
   const predictions = delayPredictions?.predictions || [];
 
+  // Get prediction label styling
   function getPredictionClass(prediction) {
     switch (prediction) {
       case "Delivered":
@@ -300,7 +303,7 @@ function App() {
     }
   }
 
-  // Format delivery date information correctly
+  // Format remaining delivery days
   function formatDaysRemaining(item) {
     const days = item.days_until_delivery;
     const absoluteDays = Math.abs(days);
@@ -341,8 +344,17 @@ function App() {
           </p>
         </section>
 
-        {message && <div className="success-message">{message}</div>}
-        {error && <div className="error-message">{error}</div>}
+        {message && (
+          <div className="success-message" role="status">
+            {message}
+          </div>
+        )}
+
+        {error && (
+          <div className="error-message" role="alert">
+            {error}
+          </div>
+        )}
 
         {/* Shipment Overview */}
         <section className="dashboard-section">
@@ -492,10 +504,10 @@ function App() {
               placeholder="Tracking Number"
               value={shipmentForm.tracking_number}
               onChange={(e) =>
-                setShipmentForm({
-                  ...shipmentForm,
+                setShipmentForm((previous) => ({
+                  ...previous,
                   tracking_number: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -505,10 +517,10 @@ function App() {
               placeholder="Product Name"
               value={shipmentForm.product_name}
               onChange={(e) =>
-                setShipmentForm({
-                  ...shipmentForm,
+                setShipmentForm((previous) => ({
+                  ...previous,
                   product_name: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -518,10 +530,10 @@ function App() {
               placeholder="Origin"
               value={shipmentForm.origin}
               onChange={(e) =>
-                setShipmentForm({
-                  ...shipmentForm,
+                setShipmentForm((previous) => ({
+                  ...previous,
                   origin: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -531,10 +543,10 @@ function App() {
               placeholder="Destination"
               value={shipmentForm.destination}
               onChange={(e) =>
-                setShipmentForm({
-                  ...shipmentForm,
+                setShipmentForm((previous) => ({
+                  ...previous,
                   destination: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -545,10 +557,10 @@ function App() {
                 type="date"
                 value={shipmentForm.expected_delivery}
                 onChange={(e) =>
-                  setShipmentForm({
-                    ...shipmentForm,
+                  setShipmentForm((previous) => ({
+                    ...previous,
                     expected_delivery: e.target.value,
-                  })
+                  }))
                 }
                 required
               />
@@ -623,10 +635,10 @@ function App() {
             <select
               value={locationForm.tracking_number}
               onChange={(e) =>
-                setLocationForm({
-                  ...locationForm,
+                setLocationForm((previous) => ({
+                  ...previous,
                   tracking_number: e.target.value,
-                })
+                }))
               }
               required
             >
@@ -647,10 +659,10 @@ function App() {
               placeholder="Enter Current Location (e.g. Chennai)"
               value={locationForm.location}
               onChange={(e) =>
-                setLocationForm({
-                  ...locationForm,
+                setLocationForm((previous) => ({
+                  ...previous,
                   location: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -669,10 +681,10 @@ function App() {
               placeholder="Product Name"
               value={inventoryForm.product_name}
               onChange={(e) =>
-                setInventoryForm({
-                  ...inventoryForm,
+                setInventoryForm((previous) => ({
+                  ...previous,
                   product_name: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -682,10 +694,10 @@ function App() {
               placeholder="Warehouse Name"
               value={inventoryForm.warehouse_name}
               onChange={(e) =>
-                setInventoryForm({
-                  ...inventoryForm,
+                setInventoryForm((previous) => ({
+                  ...previous,
                   warehouse_name: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -696,10 +708,10 @@ function App() {
               min="0"
               value={inventoryForm.quantity}
               onChange={(e) =>
-                setInventoryForm({
-                  ...inventoryForm,
+                setInventoryForm((previous) => ({
+                  ...previous,
                   quantity: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -710,10 +722,10 @@ function App() {
               min="0"
               value={inventoryForm.low_stock_threshold}
               onChange={(e) =>
-                setInventoryForm({
-                  ...inventoryForm,
+                setInventoryForm((previous) => ({
+                  ...previous,
                   low_stock_threshold: e.target.value,
-                })
+                }))
               }
               required
             />
@@ -753,10 +765,10 @@ function App() {
                         placeholder="New quantity"
                         value={stockUpdates[item.id] ?? ""}
                         onChange={(e) =>
-                          setStockUpdates({
-                            ...stockUpdates,
+                          setStockUpdates((previous) => ({
+                            ...previous,
                             [item.id]: e.target.value,
-                          })
+                          }))
                         }
                       />
                     </td>
@@ -791,8 +803,11 @@ function App() {
 
           {lowStockItems.length > 0 ? (
             <div className="alert-grid">
-              {lowStockItems.map((item, index) => (
-                <div className="alert-card" key={index}>
+              {lowStockItems.map((item) => (
+                <div
+                  className="alert-card"
+                  key={`${item.product_name}-${item.warehouse_name}`}
+                >
                   <h3>{item.product_name}</h3>
                   <p>{item.warehouse_name}</p>
                   <p>
@@ -826,17 +841,17 @@ function App() {
               <div className="stats-grid report-stats">
                 <div className="stat-card">
                   <h3>Total Shipments</h3>
-                  <p>{shipmentReport.total_shipments}</p>
+                  <p>{shipmentReport.total_shipments ?? 0}</p>
                 </div>
 
-                {Object.entries(
-                  shipmentReport.status_summary || {}
-                ).map(([status, count]) => (
-                  <div className="stat-card" key={status}>
-                    <h3>{status}</h3>
-                    <p>{count}</p>
-                  </div>
-                ))}
+                {Object.entries(shipmentReport.status_summary || {}).map(
+                  ([status, count]) => (
+                    <div className="stat-card" key={status}>
+                      <h3>{status}</h3>
+                      <p>{count}</p>
+                    </div>
+                  )
+                )}
               </div>
 
               <h3 className="report-subheading">Shipment Details</h3>
@@ -876,17 +891,17 @@ function App() {
               <div className="stats-grid report-stats">
                 <div className="stat-card">
                   <h3>Total Inventory Items</h3>
-                  <p>{inventoryReport.total_inventory_items}</p>
+                  <p>{inventoryReport.total_inventory_items ?? 0}</p>
                 </div>
 
                 <div className="stat-card">
                   <h3>Total Stock Quantity</h3>
-                  <p>{inventoryReport.total_stock_quantity}</p>
+                  <p>{inventoryReport.total_stock_quantity ?? 0}</p>
                 </div>
 
                 <div className="stat-card">
                   <h3>Low Stock Items</h3>
-                  <p>{inventoryReport.low_stock_items}</p>
+                  <p>{inventoryReport.low_stock_items ?? 0}</p>
                 </div>
               </div>
 
@@ -907,7 +922,7 @@ function App() {
                   <tbody>
                     {(inventoryReport.inventory_details || []).map(
                       (item, index) => (
-                        <tr key={index}>
+                        <tr key={`${item.product_name}-${item.warehouse_name}-${index}`}>
                           <td>{item.product_name}</td>
                           <td>{item.warehouse_name}</td>
                           <td>{item.quantity}</td>

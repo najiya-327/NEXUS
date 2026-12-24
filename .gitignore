@@ -3,8 +3,18 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.jenkins-venv/
+.pytest_cache/
+
+# Environment variables and secrets
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials
+credentials.*
 
 # Database
 *.db
@@ -40,10 +50,3 @@ Thumbs.db
 
 # Logs
 *.log
-# Sensitive configuration and credentials
-*.pem
-*.key
-*.p12
-*.pfx
-credentials
-credentials.*
