@@ -178,6 +178,64 @@ def get_shipments(db: Session = Depends(get_db)):
     return db.query(models.Shipment).all()
 
 
+@app.get("/delay-predictions")
+def get_delay_predictions(db: Session = Depends(get_db)):
+    """
+    Classify shipments using their expected delivery date and current status.
+    This is rule-based delivery-risk guidance, not a machine-learning forecast.
+    """
+    today = date.today()
+    shipments = db.query(models.Shipment).all()
+
+    predictions = []
+
+    for shipment in shipments:
+        days_until_delivery = (shipment.expected_delivery - today).days
+
+        if shipment.status == "Delivered":
+            prediction = "Delivered"
+        elif days_until_delivery < 0:
+            prediction = "Overdue"
+        elif days_until_delivery == 0:
+            prediction = "Due Today"
+        elif days_until_delivery <= 3 or shipment.status == "Delayed":
+            prediction = "At Risk"
+        else:
+            prediction = "On Track"
+
+        predictions.append({
+            "tracking_number": shipment.tracking_number,
+            "product_name": shipment.product_name,
+            "origin": shipment.origin,
+            "destination": shipment.destination,
+            "expected_delivery": shipment.expected_delivery,
+            "current_status": shipment.status,
+            "days_until_delivery": days_until_delivery,
+            "delivery_prediction": prediction
+        })
+
+    summary = {
+        category: sum(
+            1 for item in predictions
+            if item["delivery_prediction"] == category
+        )
+        for category in [
+            "On Track",
+            "At Risk",
+            "Due Today",
+            "Overdue",
+            "Delivered"
+        ]
+    }
+
+    return {
+        "generated_date": today,
+        "total_shipments": len(predictions),
+        "summary": summary,
+        "predictions": predictions
+    }
+
+
 @app.get("/shipments/{tracking_number}")
 def get_shipment(
     tracking_number: str,

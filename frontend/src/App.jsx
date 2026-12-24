@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import "./App.css";
 
@@ -17,6 +18,7 @@ function App() {
   const [shipments, setShipments] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [reports, setReports] = useState(null);
+  const [delayPredictions, setDelayPredictions] = useState(null);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +31,6 @@ function App() {
     expected_delivery: "",
   });
 
-  // Updated location form
   const [locationForm, setLocationForm] = useState({
     tracking_number: "",
     location: "",
@@ -44,22 +45,29 @@ function App() {
 
   const [stockUpdates, setStockUpdates] = useState({});
 
-  // Load dashboard, shipment, inventory and report data
+  // Load dashboard, shipment, inventory, reports and predictions
   async function loadData() {
     try {
-      const [dashboardRes, shipmentRes, inventoryRes, reportsRes] =
-        await Promise.all([
-          fetch(`${API}/dashboard`),
-          fetch(`${API}/shipments`),
-          fetch(`${API}/inventory`),
-          fetch(`${API}/reports`),
-        ]);
+      const [
+        dashboardRes,
+        shipmentRes,
+        inventoryRes,
+        reportsRes,
+        predictionRes,
+      ] = await Promise.all([
+        fetch(`${API}/dashboard`),
+        fetch(`${API}/shipments`),
+        fetch(`${API}/inventory`),
+        fetch(`${API}/reports`),
+        fetch(`${API}/delay-predictions`),
+      ]);
 
       if (
         !dashboardRes.ok ||
         !shipmentRes.ok ||
         !inventoryRes.ok ||
-        !reportsRes.ok
+        !reportsRes.ok ||
+        !predictionRes.ok
       ) {
         throw new Error("Unable to load NEXUS data.");
       }
@@ -68,11 +76,14 @@ function App() {
       const shipmentData = await shipmentRes.json();
       const inventoryData = await inventoryRes.json();
       const reportsData = await reportsRes.json();
+      const predictionData = await predictionRes.json();
 
       setDashboard(dashboardData);
       setShipments(shipmentData);
       setInventory(inventoryData);
       setReports(reportsData);
+      setDelayPredictions(predictionData);
+      setError("");
     } catch (err) {
       setError(err.message);
     }
@@ -153,7 +164,7 @@ function App() {
     }
   }
 
-  // Update shipment location using a location name
+  // Update shipment location
   async function updateLocation(event) {
     event.preventDefault();
 
@@ -269,12 +280,54 @@ function App() {
   const shipmentReport = reports?.shipment_report || {};
   const inventoryReport = reports?.inventory_report || {};
 
+  const predictionSummary = delayPredictions?.summary || {};
+  const predictions = delayPredictions?.predictions || [];
+
+  function getPredictionClass(prediction) {
+    switch (prediction) {
+      case "Delivered":
+        return "prediction-delivered";
+      case "On Track":
+        return "prediction-on-track";
+      case "At Risk":
+        return "prediction-at-risk";
+      case "Due Today":
+        return "prediction-due";
+      case "Overdue":
+        return "prediction-overdue";
+      default:
+        return "";
+    }
+  }
+
+  // Format delivery date information correctly
+  function formatDaysRemaining(item) {
+    const days = item.days_until_delivery;
+    const absoluteDays = Math.abs(days);
+
+    if (item.current_status === "Delivered" && days < 0) {
+      return `${absoluteDays} ${
+        absoluteDays === 1 ? "day" : "days"
+      } past expected date`;
+    }
+
+    if (days < 0) {
+      return `${absoluteDays} ${
+        absoluteDays === 1 ? "day" : "days"
+      } overdue`;
+    }
+
+    return `${days} ${days === 1 ? "day" : "days"}`;
+  }
+
   return (
     <div className="app-container">
       <header className="app-header">
         <div>
           <h1>NEXUS</h1>
-          <p>Intelligent Supply Chain Visibility and Operations Platform</p>
+          <p>
+            Intelligent Supply Chain Visibility and Operations Platform
+          </p>
         </div>
 
         <span className="system-status">● System Online</span>
@@ -316,6 +369,100 @@ function App() {
               <p>{shipmentSummary.delivered ?? 0}</p>
             </div>
           </div>
+        </section>
+
+        {/* Delivery Delay Prediction */}
+        <section className="dashboard-section">
+          <h2>Delivery Delay Prediction</h2>
+
+          <p>
+            Shipment delivery risks based on expected delivery dates
+            and current shipment status.
+          </p>
+
+          {delayPredictions ? (
+            <>
+              <div className="stats-grid">
+                <div className="stat-card">
+                  <h3>On Track</h3>
+                  <p>{predictionSummary["On Track"] ?? 0}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>At Risk</h3>
+                  <p>{predictionSummary["At Risk"] ?? 0}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>Due Today</h3>
+                  <p>{predictionSummary["Due Today"] ?? 0}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>Overdue</h3>
+                  <p>{predictionSummary["Overdue"] ?? 0}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>Delivered</h3>
+                  <p>{predictionSummary["Delivered"] ?? 0}</p>
+                </div>
+              </div>
+
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tracking Number</th>
+                      <th>Product</th>
+                      <th>Destination</th>
+                      <th>Expected Delivery</th>
+                      <th>Days Remaining</th>
+                      <th>Current Status</th>
+                      <th>Delivery Prediction</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {predictions.map((item) => (
+                      <tr key={item.tracking_number}>
+                        <td>{item.tracking_number}</td>
+                        <td>{item.product_name}</td>
+                        <td>{item.destination}</td>
+                        <td>{item.expected_delivery}</td>
+                        <td>{formatDaysRemaining(item)}</td>
+                        <td>{item.current_status}</td>
+                        <td>
+                          <span
+                            className={`prediction-label ${getPredictionClass(
+                              item.delivery_prediction
+                            )}`}
+                          >
+                            {item.delivery_prediction}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {predictions.length === 0 && (
+                      <tr>
+                        <td colSpan="7">
+                          No shipment predictions available.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <p>
+                <strong>Generated:</strong>{" "}
+                {delayPredictions.generated_date}
+              </p>
+            </>
+          ) : (
+            <p>Loading delivery predictions...</p>
+          )}
         </section>
 
         {/* Inventory Overview */}
@@ -495,7 +642,6 @@ function App() {
               ))}
             </select>
 
-            {/* New location text input */}
             <input
               type="text"
               placeholder="Enter Current Location (e.g. Chennai)"
@@ -629,7 +775,9 @@ function App() {
 
                 {inventory.length === 0 && (
                   <tr>
-                    <td colSpan="6">No inventory items registered yet.</td>
+                    <td colSpan="6">
+                      No inventory items registered yet.
+                    </td>
                   </tr>
                 )}
               </tbody>
