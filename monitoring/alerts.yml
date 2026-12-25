@@ -1,0 +1,11 @@
+groups:
+  - name: nexus-alerts
+    rules:
+      - alert: NexusBackendDown
+        expr: up{job="nexus-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "NEXUS backend is unavailable"
+          description: "Prometheus cannot scrape the NEXUS backend."
