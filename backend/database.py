@@ -1,3 +1,4 @@
+
 import os
 
 from sqlalchemy import create_engine
@@ -14,7 +15,10 @@ if DATABASE_URL.startswith("sqlite:////app/data/"):
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False}
+    connect_args={
+        "check_same_thread": False,
+        "timeout": 30
+    }
 )
 
 SessionLocal = sessionmaker(

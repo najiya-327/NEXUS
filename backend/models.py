@@ -1,4 +1,16 @@
-from sqlalchemy import Column, Integer, String, Date, Float
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Date,
+    Float,
+    DateTime,
+    ForeignKey
+)
+
 from database import Base
 
 
@@ -14,12 +26,39 @@ class Shipment(Base):
     expected_delivery = Column(Date, nullable=False)
     status = Column(String, default="Registered")
 
+    # Shipment dates
+    created_at = Column(Date, default=date.today, nullable=True)
+    delivered_at = Column(Date, nullable=True)
+
     # Current shipment location
     location = Column(String, nullable=True)
 
-    # Retained for compatibility with existing records
+    # GPS coordinates
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
+
+
+# Shipment status history model
+class ShipmentStatusHistory(Base):
+    __tablename__ = "shipment_status_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    shipment_id = Column(
+        Integer,
+        ForeignKey("shipments.id"),
+        nullable=False,
+        index=True
+    )
+
+    previous_status = Column(String, nullable=True)
+    new_status = Column(String, nullable=False)
+
+    changed_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        nullable=False
+    )
 
 
 # Inventory database model

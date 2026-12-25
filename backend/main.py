@@ -1,6 +1,6 @@
 ﻿import os
 import uuid
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
@@ -22,10 +22,11 @@ from azure.storage.blob import BlobServiceClient, ContentSettings
 
 # ---------------- DATABASE ----------------
 
-models.Base.metadata.create_all(bind=engine)
+with engine.begin() as connection:
+    models.Base.metadata.create_all(bind=connection)
 
 
-# Add location column to existing databases if missing
+# Add missing columns to existing databases
 inspector = inspect(engine)
 
 if "shipments" in inspector.get_table_names():
@@ -34,12 +35,45 @@ if "shipments" in inspector.get_table_names():
         for column in inspector.get_columns("shipments")
     ]
 
-    if "location" not in shipment_columns:
-        with engine.begin() as connection:
+    with engine.begin() as connection:
+
+        if "location" not in shipment_columns:
             connection.execute(
                 text(
                     "ALTER TABLE shipments "
                     "ADD COLUMN location VARCHAR(255)"
+                )
+            )
+
+        if "created_at" not in shipment_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE shipments "
+                    "ADD COLUMN created_at DATE"
+                )
+            )
+
+        if "delivered_at" not in shipment_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE shipments "
+                    "ADD COLUMN delivered_at DATE"
+                )
+            )
+
+        if "latitude" not in shipment_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE shipments "
+                    "ADD COLUMN latitude FLOAT"
+                )
+            )
+
+        if "longitude" not in shipment_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE shipments "
+                    "ADD COLUMN longitude FLOAT"
                 )
             )
 
@@ -49,7 +83,7 @@ if "shipments" in inspector.get_table_names():
 app = FastAPI(
     title="NEXUS API",
     description="Intelligent Supply Chain Visibility and Operations Platform",
-    version="1.1.0"
+    version="1.4.0"
 )
 
 
@@ -116,6 +150,8 @@ class ShipmentStatusUpdate(BaseModel):
 
 class ShipmentLocationUpdate(BaseModel):
     location: str = Field(min_length=1, max_length=255)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
 
 
 class InventoryCreate(BaseModel):
@@ -127,6 +163,39 @@ class InventoryCreate(BaseModel):
 
 class InventoryQuantityUpdate(BaseModel):
     quantity: int = Field(ge=0)
+
+
+# ---------------- DELIVERY TIME CALCULATION ----------------
+
+def calculate_delivery_statistics(shipments):
+    delivered_shipments = [
+        shipment
+        for shipment in shipments
+        if shipment.status == "Delivered"
+    ]
+
+    dated_deliveries = [
+        shipment
+        for shipment in delivered_shipments
+        if shipment.created_at is not None
+        and shipment.delivered_at is not None
+    ]
+
+    delivery_days = [
+        (shipment.delivered_at - shipment.created_at).days
+        for shipment in dated_deliveries
+    ]
+
+    average_delivery_time = (
+        round(sum(delivery_days) / len(delivery_days), 2)
+        if delivery_days
+        else None
+    )
+
+    return {
+        "completed_deliveries": len(delivered_shipments),
+        "average_delivery_time_days": average_delivery_time
+    }
 
 
 # ---------------- HOME ----------------
@@ -167,6 +236,17 @@ def create_shipment(
     new_shipment = models.Shipment(**shipment.model_dump())
 
     db.add(new_shipment)
+    db.flush()
+
+    # Record the initial shipment status
+    initial_history = models.ShipmentStatusHistory(
+        shipment_id=new_shipment.id,
+        previous_status=None,
+        new_status=new_shipment.status,
+        changed_at=datetime.utcnow()
+    )
+
+    db.add(initial_history)
     db.commit()
     db.refresh(new_shipment)
 
@@ -286,13 +366,39 @@ def update_shipment_status(
         )
 
     previous_status = shipment.status
+
+    # Avoid recording duplicate status changes
+    if previous_status == update.new_status:
+        return {
+            "message": "Shipment is already in this status",
+            "notification": "Not required",
+            "shipment": shipment
+        }
+
     shipment.status = update.new_status
 
+    # Record the first delivery date
+    if (
+        update.new_status == "Delivered"
+        and shipment.delivered_at is None
+    ):
+        shipment.delivered_at = date.today()
+
+    # Save shipment status history
+    history = models.ShipmentStatusHistory(
+        shipment_id=shipment.id,
+        previous_status=previous_status,
+        new_status=update.new_status,
+        changed_at=datetime.utcnow()
+    )
+
+    db.add(history)
     db.commit()
     db.refresh(shipment)
 
     notification_status = "Not required"
 
+    # Send notification when shipment becomes delayed
     if update.new_status == "Delayed" and previous_status != "Delayed":
         subject = "NEXUS Alert: Shipment Delayed"
 
@@ -314,6 +420,47 @@ Please review the shipment status.
         "message": "Shipment status updated successfully",
         "notification": notification_status,
         "shipment": shipment
+    }
+
+
+# ---------------- SHIPMENT STATUS HISTORY ----------------
+
+@app.get("/shipments/{tracking_number}/history")
+def get_shipment_status_history(
+    tracking_number: str,
+    db: Session = Depends(get_db)
+):
+    shipment = db.query(models.Shipment).filter(
+        models.Shipment.tracking_number == tracking_number
+    ).first()
+
+    if not shipment:
+        raise HTTPException(
+            status_code=404,
+            detail="Shipment not found"
+        )
+
+    history = db.query(
+        models.ShipmentStatusHistory
+    ).filter(
+        models.ShipmentStatusHistory.shipment_id == shipment.id
+    ).order_by(
+        models.ShipmentStatusHistory.changed_at.asc(),
+        models.ShipmentStatusHistory.id.asc()
+    ).all()
+
+    return {
+        "tracking_number": tracking_number,
+        "current_status": shipment.status,
+        "total_status_changes": len(history),
+        "history": [
+            {
+                "previous_status": item.previous_status,
+                "new_status": item.new_status,
+                "changed_at": item.changed_at
+            }
+            for item in history
+        ]
     }
 
 
@@ -341,7 +488,21 @@ def update_shipment_location(
             detail="Location cannot be empty"
         )
 
+    # Latitude and longitude must be provided together
+    if (
+        (location.latitude is None)
+        != (location.longitude is None)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Both latitude and longitude must be provided together"
+        )
+
     shipment.location = location_name
+
+    if location.latitude is not None:
+        shipment.latitude = location.latitude
+        shipment.longitude = location.longitude
 
     db.commit()
     db.refresh(shipment)
@@ -599,6 +760,8 @@ def get_dashboard(db: Session = Depends(get_db)):
         if item.quantity <= item.low_stock_threshold
     ]
 
+    delivery_statistics = calculate_delivery_statistics(shipments)
+
     return {
         "shipment_summary": {
             "total_shipments": len(shipments),
@@ -613,7 +776,8 @@ def get_dashboard(db: Session = Depends(get_db)):
             "delivered": sum(
                 1 for item in shipments
                 if item.status == "Delivered"
-            )
+            ),
+            **delivery_statistics
         },
         "inventory_summary": {
             "total_inventory_items": len(inventory),
@@ -660,12 +824,15 @@ def get_reports(db: Session = Depends(get_db)):
         ]
     }
 
+    delivery_statistics = calculate_delivery_statistics(shipments)
+
     return {
         "report_title": "NEXUS Operations Report",
         "generated_date": date.today(),
         "shipment_report": {
             "total_shipments": len(shipments),
             "status_summary": shipment_status_summary,
+            **delivery_statistics,
             "shipment_details": [
                 {
                     "tracking_number": item.tracking_number,
@@ -673,8 +840,12 @@ def get_reports(db: Session = Depends(get_db)):
                     "origin": item.origin,
                     "destination": item.destination,
                     "location": item.location,
+                    "latitude": item.latitude,
+                    "longitude": item.longitude,
                     "status": item.status,
-                    "expected_delivery": item.expected_delivery
+                    "expected_delivery": item.expected_delivery,
+                    "created_at": item.created_at,
+                    "delivered_at": item.delivered_at
                 }
                 for item in shipments
             ]

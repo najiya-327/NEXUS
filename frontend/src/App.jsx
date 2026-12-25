@@ -12,10 +12,8 @@ const shipmentStatuses = [
   "Delayed",
 ];
 
-// Reusable API request handler
 async function apiRequest(endpoint, options = {}) {
   const response = await fetch(`${API}${endpoint}`, options);
-
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
@@ -25,6 +23,33 @@ async function apiRequest(endpoint, options = {}) {
   }
 
   return data;
+}
+
+function getMapUrl(latitude, longitude) {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  const offset = 0.05;
+
+  const bbox = [
+    lon - offset,
+    lat - offset,
+    lon + offset,
+    lat + offset,
+  ].join(",");
+
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lon}`;
+}
+
+function formatHistoryDate(dateString) {
+  if (!dateString) return "Not available";
+
+  const date = new Date(
+    dateString.endsWith("Z") ? dateString : `${dateString}Z`
+  );
+
+  if (Number.isNaN(date.getTime())) return dateString;
+
+  return date.toLocaleString();
 }
 
 function App() {
@@ -37,6 +62,10 @@ function App() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const [shipmentHistory, setShipmentHistory] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyTrackingNumber, setHistoryTrackingNumber] = useState("");
+
   const [shipmentForm, setShipmentForm] = useState({
     tracking_number: "",
     product_name: "",
@@ -48,6 +77,8 @@ function App() {
   const [locationForm, setLocationForm] = useState({
     tracking_number: "",
     location: "",
+    latitude: "",
+    longitude: "",
   });
 
   const [inventoryForm, setInventoryForm] = useState({
@@ -59,7 +90,6 @@ function App() {
 
   const [stockUpdates, setStockUpdates] = useState({});
 
-  // Load dashboard and application data
   async function loadData() {
     try {
       const [
@@ -87,7 +117,6 @@ function App() {
     }
   }
 
-  // Initial data loading
   useEffect(() => {
     let cancelled = false;
 
@@ -139,7 +168,31 @@ function App() {
     setMessage("");
   }
 
-  // Register shipment
+  async function viewShipmentHistory(trackingNumber) {
+    if (historyTrackingNumber === trackingNumber && shipmentHistory) {
+      setShipmentHistory(null);
+      setHistoryTrackingNumber("");
+      return;
+    }
+
+    setHistoryLoading(true);
+    setShipmentHistory(null);
+    setHistoryTrackingNumber(trackingNumber);
+
+    try {
+      const data = await apiRequest(
+        `/shipments/${encodeURIComponent(trackingNumber)}/history`
+      );
+
+      setShipmentHistory(data);
+    } catch (err) {
+      showError(err.message);
+      setHistoryTrackingNumber("");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
   async function registerShipment(event) {
     event.preventDefault();
 
@@ -165,7 +218,6 @@ function App() {
     }
   }
 
-  // Update shipment status
   async function updateStatus(trackingNumber, newStatus) {
     try {
       await apiRequest(
@@ -178,15 +230,54 @@ function App() {
       );
 
       showMessage("Shipment status updated successfully!");
+
+      if (historyTrackingNumber === trackingNumber) {
+        const historyData = await apiRequest(
+          `/shipments/${encodeURIComponent(trackingNumber)}/history`
+        );
+        setShipmentHistory(historyData);
+      }
+
       await loadData();
     } catch (err) {
       showError(err.message);
     }
   }
 
-  // Update shipment location
   async function updateLocation(event) {
     event.preventDefault();
+
+    const latitude = locationForm.latitude.trim();
+    const longitude = locationForm.longitude.trim();
+
+    if ((latitude && !longitude) || (!latitude && longitude)) {
+      showError("Please enter both latitude and longitude.");
+      return;
+    }
+
+    const requestBody = {
+      location: locationForm.location.trim(),
+    };
+
+    if (latitude && longitude) {
+      const lat = Number(latitude);
+      const lon = Number(longitude);
+
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lon) ||
+        lat < -90 ||
+        lat > 90 ||
+        lon < -180 ||
+        lon > 180
+      ) {
+        showError("Please enter valid latitude and longitude coordinates.");
+        return;
+      }
+
+      requestBody.latitude = lat;
+      requestBody.longitude = lon;
+    }
 
     try {
       await apiRequest(
@@ -194,15 +285,15 @@ function App() {
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: locationForm.location.trim(),
-          }),
+          body: JSON.stringify(requestBody),
         }
       );
 
       setLocationForm({
         tracking_number: "",
         location: "",
+        latitude: "",
+        longitude: "",
       });
 
       showMessage("Shipment location updated successfully!");
@@ -212,7 +303,6 @@ function App() {
     }
   }
 
-  // Register inventory
   async function registerInventory(event) {
     event.preventDefault();
 
@@ -242,7 +332,6 @@ function App() {
     }
   }
 
-  // Update inventory quantity
   async function updateInventoryQuantity(inventoryId) {
     const quantity = stockUpdates[inventoryId];
 
@@ -285,7 +374,20 @@ function App() {
   const predictionSummary = delayPredictions?.summary || {};
   const predictions = delayPredictions?.predictions || [];
 
-  // Get prediction label styling
+  const shipmentsWithCoordinates = shipments.filter(
+    (shipment) =>
+      shipment.latitude !== null &&
+      shipment.latitude !== undefined &&
+      shipment.longitude !== null &&
+      shipment.longitude !== undefined &&
+      Number.isFinite(Number(shipment.latitude)) &&
+      Number.isFinite(Number(shipment.longitude)) &&
+      Number(shipment.latitude) >= -90 &&
+      Number(shipment.latitude) <= 90 &&
+      Number(shipment.longitude) >= -180 &&
+      Number(shipment.longitude) <= 180
+  );
+
   function getPredictionClass(prediction) {
     switch (prediction) {
       case "Delivered":
@@ -303,7 +405,6 @@ function App() {
     }
   }
 
-  // Format remaining delivery days
   function formatDaysRemaining(item) {
     const days = item.days_until_delivery;
     const absoluteDays = Math.abs(days);
@@ -356,7 +457,6 @@ function App() {
           </div>
         )}
 
-        {/* Shipment Overview */}
         <section className="dashboard-section">
           <h2>Shipment Overview</h2>
 
@@ -383,7 +483,6 @@ function App() {
           </div>
         </section>
 
-        {/* Delivery Delay Prediction */}
         <section className="dashboard-section">
           <h2>Delivery Delay Prediction</h2>
 
@@ -477,7 +576,6 @@ function App() {
           )}
         </section>
 
-        {/* Inventory Overview */}
         <section className="dashboard-section">
           <h2>Inventory Overview</h2>
 
@@ -494,7 +592,6 @@ function App() {
           </div>
         </section>
 
-        {/* Register Shipment */}
         <section className="content-section">
           <h2>Register New Shipment</h2>
 
@@ -570,7 +667,6 @@ function App() {
           </form>
         </section>
 
-        {/* Shipment Management */}
         <section className="content-section">
           <h2>Shipment Management</h2>
 
@@ -585,6 +681,7 @@ function App() {
                   <th>Current Location</th>
                   <th>Status</th>
                   <th>Update Status</th>
+                  <th>Status History</th>
                 </tr>
               </thead>
 
@@ -614,20 +711,87 @@ function App() {
                         ))}
                       </select>
                     </td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          viewShipmentHistory(shipment.tracking_number)
+                        }
+                      >
+                        {historyTrackingNumber === shipment.tracking_number &&
+                        shipmentHistory
+                          ? "Hide History"
+                          : "View History"}
+                      </button>
+                    </td>
                   </tr>
                 ))}
 
                 {shipments.length === 0 && (
                   <tr>
-                    <td colSpan="7">No shipments registered yet.</td>
+                    <td colSpan="8">No shipments registered yet.</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+
+          {historyLoading && (
+            <div className="content-section">
+              <p>Loading shipment history...</p>
+            </div>
+          )}
+
+          {shipmentHistory && (
+            <div className="content-section">
+              <h3>
+                Shipment History: {shipmentHistory.tracking_number}
+              </h3>
+
+              <p>
+                <strong>Current Status:</strong>{" "}
+                {shipmentHistory.current_status}
+              </p>
+
+              <p>
+                <strong>Total History Entries:</strong>{" "}
+                {shipmentHistory.total_status_changes}
+              </p>
+
+              <div className="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Previous Status</th>
+                      <th>New Status</th>
+                      <th>Date and Time</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {(shipmentHistory.history || []).map((item, index) => (
+                      <tr key={`${item.changed_at}-${index}`}>
+                        <td>{item.previous_status || "Initial Status"}</td>
+                        <td>{item.new_status}</td>
+                        <td>{formatHistoryDate(item.changed_at)}</td>
+                      </tr>
+                    ))}
+
+                    {(!shipmentHistory.history ||
+                      shipmentHistory.history.length === 0) && (
+                      <tr>
+                        <td colSpan="3">
+                          No status history available.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* Update Location */}
         <section className="content-section">
           <h2>Update Shipment Location</h2>
 
@@ -667,11 +831,113 @@ function App() {
               required
             />
 
+            <input
+              type="number"
+              step="any"
+              min="-90"
+              max="90"
+              placeholder="Latitude (e.g. 12.9716)"
+              value={locationForm.latitude}
+              onChange={(e) =>
+                setLocationForm((previous) => ({
+                  ...previous,
+                  latitude: e.target.value,
+                }))
+              }
+            />
+
+            <input
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              placeholder="Longitude (e.g. 77.5946)"
+              value={locationForm.longitude}
+              onChange={(e) =>
+                setLocationForm((previous) => ({
+                  ...previous,
+                  longitude: e.target.value,
+                }))
+              }
+            />
+
             <button type="submit">Update Location</button>
           </form>
+
+          <p>
+            Enter both coordinates to display the shipment on the map.
+            Coordinates can be simulated for project demonstration.
+          </p>
         </section>
 
-        {/* Register Inventory */}
+        <section className="content-section">
+          <h2>Shipment Map Tracking</h2>
+
+          <p>View the recorded shipment locations on the map.</p>
+
+          {shipmentsWithCoordinates.length > 0 ? (
+            <div className="shipment-map-grid">
+              {shipmentsWithCoordinates.map((shipment) => (
+                <div
+                  className="shipment-map-card"
+                  key={shipment.tracking_number}
+                >
+                  <h3>{shipment.tracking_number}</h3>
+
+                  <p>
+                    <strong>Product:</strong> {shipment.product_name}
+                  </p>
+
+                  <p>
+                    <strong>Current Location:</strong>{" "}
+                    {shipment.location || "Not updated"}
+                  </p>
+
+                  <p>
+                    <strong>Status:</strong> {shipment.status}
+                  </p>
+
+                  <p>
+                    <strong>Coordinates:</strong>{" "}
+                    {Number(shipment.latitude).toFixed(4)},{" "}
+                    {Number(shipment.longitude).toFixed(4)}
+                  </p>
+
+                  <iframe
+                    title={`Map for ${shipment.tracking_number}`}
+                    src={getMapUrl(
+                      shipment.latitude,
+                      shipment.longitude
+                    )}
+                    width="100%"
+                    height="300"
+                    style={{
+                      border: "1px solid #ddd",
+                      borderRadius: "8px",
+                    }}
+                    loading="lazy"
+                  />
+
+                  <p>
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${shipment.latitude}&mlon=${shipment.longitude}#map=12/${shipment.latitude}/${shipment.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open larger map
+                    </a>
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p>
+              No shipment coordinates available. Update a shipment with
+              latitude and longitude to display its map location.
+            </p>
+          )}
+        </section>
+
         <section className="content-section">
           <h2>Register New Inventory</h2>
 
@@ -734,7 +1000,6 @@ function App() {
           </form>
         </section>
 
-        {/* Inventory Management */}
         <section className="content-section">
           <h2>Inventory Management</h2>
 
@@ -797,7 +1062,6 @@ function App() {
           </div>
         </section>
 
-        {/* Low Stock Alerts */}
         <section className="content-section">
           <h2>Low Stock Alerts</h2>
 
@@ -825,7 +1089,6 @@ function App() {
           )}
         </section>
 
-        {/* Reports */}
         <section className="content-section">
           <h2>Supply Chain Reports</h2>
 
@@ -842,6 +1105,18 @@ function App() {
                 <div className="stat-card">
                   <h3>Total Shipments</h3>
                   <p>{shipmentReport.total_shipments ?? 0}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>Completed Deliveries</h3>
+                  <p>{shipmentReport.completed_deliveries ?? 0}</p>
+                </div>
+
+                <div className="stat-card">
+                  <h3>Average Delivery Time (Days)</h3>
+                  <p>
+                    {shipmentReport.average_delivery_time_days ?? "N/A"}
+                  </p>
                 </div>
 
                 {Object.entries(shipmentReport.status_summary || {}).map(
@@ -922,7 +1197,9 @@ function App() {
                   <tbody>
                     {(inventoryReport.inventory_details || []).map(
                       (item, index) => (
-                        <tr key={`${item.product_name}-${item.warehouse_name}-${index}`}>
+                        <tr
+                          key={`${item.product_name}-${item.warehouse_name}-${index}`}
+                        >
                           <td>{item.product_name}</td>
                           <td>{item.warehouse_name}</td>
                           <td>{item.quantity}</td>
