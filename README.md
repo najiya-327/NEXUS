@@ -1,22 +1,28 @@
-﻿# NEXUS â€“ Intelligent Supply Chain Visibility and Operations Platform
+﻿# NEXUS – Intelligent Supply Chain Visibility and Operations Platform
 
 NEXUS is a full-stack supply chain visibility and operations platform designed to manage shipments, monitor inventory, track delivery progress, identify potential delays, and provide operational insights through an integrated web application.
 
-The project combines application development, containerization, Azure cloud deployment, Infrastructure as Code, CI/CD automation, and monitoring.
+The project combines full-stack application development, Docker containerization, Microsoft Azure cloud infrastructure, Infrastructure as Code (IaC), Jenkins CI/CD automation, and application monitoring.
+
+It demonstrates an end-to-end cloud engineering workflow, from application development and containerization to cloud deployment, automated delivery, and observability.
+
+---
 
 ## Key Features
 
-- **Dashboard:** Overview of shipments, inventory, and operational metrics.
+- **Dashboard:** Centralized overview of shipments, inventory, and operational metrics.
 - **Shipment Management:** Register shipments and manage delivery information and status.
 - **Shipment Tracking:** Track shipment locations with map-based visualization.
-- **Shipment History:** View shipment progress and status updates.
-- **Delay Prediction:** Rule-based delivery classification to identify shipments that are on track, at risk, due today, or overdue.
+- **Shipment History:** View shipment progress and historical status updates.
+- **Delivery Delay Classification:** Rule-based classification of shipments as On Track, At Risk, Due Today, Overdue, or Delivered.
 - **Inventory Management:** Manage warehouse inventory and stock quantities.
 - **Low-Stock Monitoring:** Identify products that reach their configured stock thresholds.
-- **Reports:** View shipment and inventory summaries.
-- **Document Management:** Support for shipment documents using Azure Blob Storage integration.
-- **Notifications:** Email notification integration.
-- **Monitoring:** Prometheus metrics, Grafana dashboards, and Azure Application Insights integration.
+- **Reports:** Generate operational summaries for shipments and inventory.
+- **Document Management:** Support shipment document storage through Azure Blob Storage integration.
+- **Email Notifications:** Integrated email notification functionality.
+- **Application Monitoring:** Prometheus metrics, Grafana dashboards, and Azure Application Insights integration.
+
+---
 
 ## Technology Stack
 
@@ -31,69 +37,105 @@ The project combines application development, containerization, Azure cloud depl
 | Container Registry | Azure Container Registry |
 | Storage | Azure Storage, Azure Files, Azure Blob Storage |
 | Secrets Management | Azure Key Vault |
-| Identity | Azure Managed Identity |
+| Identity and Authentication | Azure Managed Identity |
 | Application Monitoring | Azure Application Insights |
 | Logging | Azure Log Analytics |
 | CI/CD | Jenkins |
 | Infrastructure as Code | Terraform |
-| Metrics Monitoring | Prometheus |
+| Metrics Collection | Prometheus |
 | Monitoring Dashboards | Grafana |
 | Version Control | Git, GitHub |
 
+---
+
 ## System Architecture
 
+The NEXUS architecture integrates a React frontend, FastAPI backend, persistent database storage, Azure services, automated CI/CD, and monitoring components.
+
+### Application Architecture
+
 ```text
-                  Users
+                   USERS
+                     |
+                     v
+              REACT FRONTEND
+                     |
+                     v
+              FASTAPI BACKEND
+                     |
+          +----------+-----------+
+          |          |           |
+          v          v           v
+       SHIPMENT   INVENTORY   DOCUMENT
+       MANAGEMENT MANAGEMENT  MANAGEMENT
+          |          |           |
+          v          v           v
+       SQLALCHEMY / SQLITE    AZURE BLOB
+          |                   STORAGE
+          v
+      AZURE FILES
+   PERSISTENT STORAGE
+```
+
+### CI/CD and Deployment Architecture
+
+```text
+                 GITHUB
                     |
                     v
-             React Frontend
-                    |
-                    v
-              FastAPI Backend
+                 JENKINS
                     |
           +---------+----------+
           |         |          |
           v         v          v
-       SQLite   Azure Blob   Shipment &
-       Database  Storage     Inventory APIs
+       SOURCE    BACKEND    TERRAFORM
+       CHECKS     TESTS     VALIDATION
           |
           v
-     Azure Files
-   Database Persistence
-
-
-             CI/CD Pipeline
-                    |
-                    v
-                 Jenkins
-                    |
-          +---------+----------+
-          |                    |
-          v                    v
-     Docker Build         Terraform
+     DOCKER IMAGE BUILD
           |
-          v
-   Azure Container Registry
-          |
-          v
-   Azure Container Apps
-    +---------------+
-    | Frontend      |
-    | Backend       |
-    +---------------+
-
-
-          Monitoring
-               |
-     +---------+----------+
-     |         |          |
-     v         v          v
- Prometheus  Grafana  Azure Monitor
+     +----+-----+
+     |          |
+     v          v
+  BACKEND    FRONTEND
+   IMAGE       IMAGE
+     |          |
+     +-----+----+
+           |
+           v
+  AZURE CONTAINER REGISTRY
+           |
+           v
+   AZURE CONTAINER APPS
+      +------------+
+      |            |
+      v            v
+   FRONTEND     BACKEND
 ```
+
+### Monitoring Architecture
+
+```text
+              NEXUS APPLICATION
+                     |
+          +----------+-----------+
+          |          |           |
+          v          v           v
+      PROMETHEUS  APPLICATION  AZURE
+        METRICS    TELEMETRY   LOGS
+          |          |           |
+          v          v           v
+       GRAFANA    APPLICATION  LOG
+      DASHBOARDS   INSIGHTS   ANALYTICS
+```
+
+---
 
 ## Azure Cloud Infrastructure
 
-The NEXUS application uses Microsoft Azure services for cloud infrastructure, container deployment, storage, identity, and monitoring.
+NEXUS uses Microsoft Azure services for cloud infrastructure, container deployment, storage, identity management, and application monitoring.
+
+### Azure Resources
 
 | Azure Resource | Resource Name |
 |---|---|
@@ -112,16 +154,20 @@ The NEXUS application uses Microsoft Azure services for cloud infrastructure, co
 ### Azure Implementation
 
 - Deployed frontend and backend containers using Azure Container Apps.
-- Built and stored application images in Azure Container Registry.
+- Built and stored application container images in Azure Container Registry.
 - Configured Azure Storage for application data and document storage integration.
 - Used Azure Files for persistent database storage.
+- Integrated Azure Blob Storage for shipment document management.
 - Integrated Azure Key Vault for secret management.
-- Configured managed identity for Azure resource access.
-- Integrated Azure Application Insights and Log Analytics for application monitoring and logs.
+- Configured Azure Managed Identity for resource authentication.
+- Integrated Application Insights for application telemetry and monitoring.
+- Used Log Analytics for backend diagnostic logs.
+
+---
 
 ## Docker Containerization
 
-The application is containerized using Docker and Docker Compose.
+The NEXUS application is containerized using Docker and Docker Compose.
 
 The local environment includes four services:
 
@@ -129,39 +175,41 @@ The local environment includes four services:
 |---|---|
 | `nexus-frontend` | React frontend |
 | `nexus-backend` | FastAPI backend |
-| `nexus-prometheus` | Metrics collection |
+| `nexus-prometheus` | Application metrics collection |
 | `nexus-grafana` | Monitoring dashboards |
 
 ### Run Locally
 
-Clone the repository:
+**1. Clone the repository**
 
 ```bash
 git clone https://github.com/najiya-327/NEXUS.git
 cd NEXUS
 ```
 
-Start the application:
+**2. Start the application**
 
 ```bash
 docker compose up -d --build
 ```
 
-Check running containers:
+**3. Check running containers**
 
 ```bash
 docker ps
 ```
 
-Stop the application:
+**4. Stop the application**
 
 ```bash
 docker compose down
 ```
 
+---
+
 ## Jenkins CI/CD Pipeline
 
-NEXUS includes an automated Jenkins pipeline for application validation, container image creation, registry publishing, and Azure deployment.
+NEXUS includes a Jenkins-based CI/CD pipeline that automates source code verification, backend testing, infrastructure validation, Docker image creation, registry publishing, and Azure deployment.
 
 **Jenkins Job:** `NEXUS-Pipeline`
 
@@ -170,36 +218,92 @@ NEXUS includes an automated Jenkins pipeline for application validation, contain
 1. Checkout SCM
 2. Verify Source Code
 3. Backend Automated Tests
-4. Terraform Format and Validation
-5. Verify Docker and CLI
-6. Azure Login
-7. Build Backend and Frontend Docker Images
-8. Push Images to Azure Container Registry
-9. Deploy to Azure Container Apps
-10. Post Actions
+4. Terraform Format
+5. Terraform Validate
+6. Verify Docker
+7. Verify Azure CLI
+8. Azure Login
+9. Build Backend Docker Image
+10. Build Frontend Docker Image
+11. Push Images to Azure Container Registry
+12. Deploy to Azure Container Apps
+13. Post Actions
 
-The pipeline automates the application delivery workflow and integrates GitHub, Docker, Azure Container Registry, and Azure Container Apps.
+### CI/CD Implementation
 
-## Infrastructure as Code â€“ Terraform
+- Integrated Jenkins with the GitHub repository.
+- Automated source code verification.
+- Configured backend automated testing using pytest.
+- Integrated Terraform formatting and validation.
+- Automated Docker image builds for frontend and backend.
+- Configured Azure authentication for deployment operations.
+- Integrated Azure Container Registry for container image publishing.
+- Configured Azure Container Apps deployment stages.
+
+### Successful Pipeline Evidence
+
+A successful Jenkins pipeline execution is included in the project evidence gallery.
+
+The documented Build #26 demonstrates the CI/CD workflow and successful execution of the pipeline stages.
+
+---
+
+## Automated Backend Testing
+
+The backend includes automated API tests implemented using pytest and FastAPI TestClient.
+
+The Jenkins pipeline executes the backend test suite to validate important application operations.
+
+### Test Coverage
+
+| Test Case | Description |
+|---|---|
+| Health Check | Verifies backend health endpoint |
+| Shipment Registration | Tests shipment creation |
+| Duplicate Shipment | Verifies duplicate shipment rejection |
+| Shipment Retrieval | Tests retrieving shipment information |
+| Shipment Status Update | Tests shipment status changes |
+| Invalid Status | Validates invalid shipment status handling |
+| Inventory Registration | Tests inventory creation |
+| Low-Stock Detection | Verifies low-stock identification |
+| Inventory Quantity Update | Tests inventory quantity updates |
+| Dashboard and Reports | Tests dashboard and report information |
+
+**Verified test result:** 10 passed.
+
+---
+
+## Infrastructure as Code – Terraform
 
 Terraform is used to define and validate infrastructure configuration.
 
-Implemented activities include:
+### Implemented Activities
 
 - Terraform configuration formatting.
-- Terraform initialization and validation.
+- Terraform initialization.
+- Terraform validation.
 - Infrastructure configuration management.
 - Integration of Terraform validation into the Jenkins pipeline.
 
+The Jenkins pipeline includes automated Terraform formatting and validation stages.
+
+---
+
 ## Monitoring and Observability
 
-NEXUS integrates monitoring at both application and infrastructure levels.
+NEXUS integrates application monitoring and observability through Prometheus, Grafana, and Azure monitoring services.
 
 ### Prometheus
 
-- Collects backend application metrics.
-- Uses the FastAPI metrics endpoint.
-- Provides monitoring data for Grafana.
+Prometheus collects backend application metrics through the FastAPI metrics endpoint.
+
+Implemented monitoring activities include:
+
+- Backend metrics collection.
+- Metrics endpoint integration.
+- Prometheus target health verification.
+- Prometheus alert rule verification.
+- Integration with Grafana dashboards.
 
 Metrics endpoint:
 
@@ -209,6 +313,10 @@ Metrics endpoint:
 
 ### Grafana
 
+Grafana provides monitoring dashboards and visualizations using Prometheus metrics.
+
+Monitoring evidence includes:
+
 - NEXUS Monitoring Dashboard.
 - Application monitoring visualizations.
 - Prometheus target health verification.
@@ -216,13 +324,22 @@ Metrics endpoint:
 
 ### Azure Application Insights
 
+Application Insights provides application telemetry and monitoring capabilities.
+
+Implemented integration includes:
+
 - Application performance monitoring.
 - Application metrics.
-- Backend diagnostic logs through Azure monitoring services.
+- Backend application telemetry.
+- Integration with Azure monitoring services.
 
-### Health Check
+### Azure Log Analytics
 
-Backend health endpoint:
+Log Analytics supports backend diagnostic log analysis and centralized log monitoring.
+
+### Backend Health Check
+
+The backend provides a health endpoint:
 
 ```text
 /health
@@ -237,9 +354,11 @@ Example response:
 }
 ```
 
-## Backend API
+---
 
-The FastAPI backend provides REST endpoints for application operations.
+## Backend REST API
+
+The FastAPI backend exposes REST endpoints for application operations.
 
 | Endpoint | Purpose |
 |---|---|
@@ -255,39 +374,49 @@ The FastAPI backend provides REST endpoints for application operations.
 | `/delay-predictions` | Delivery delay classifications |
 | `/shipments/{tracking_number}/documents` | Shipment document management |
 
-Interactive API documentation is available through FastAPI Swagger UI at `/docs`.
+Interactive API documentation is provided through FastAPI Swagger UI at:
+
+```text
+/docs
+```
+
+---
 
 ## Project Structure
 
 ```text
 NEXUS/
-â”‚
-â”œâ”€â”€ backend/
-â”‚   â”œâ”€â”€ main.py
-â”‚   â”œâ”€â”€ database.py
-â”‚   â”œâ”€â”€ models.py
-â”‚   â”œâ”€â”€ notifications.py
-â”‚   â”œâ”€â”€ requirements.txt
-â”‚   â””â”€â”€ Dockerfile
-â”‚
-â”œâ”€â”€ frontend/
-â”‚   â”œâ”€â”€ src/
-â”‚   â”œâ”€â”€ public/
-â”‚   â”œâ”€â”€ Dockerfile
-â”‚   â””â”€â”€ nginx.conf
-â”‚
-â”œâ”€â”€ docs/
-â”‚   â””â”€â”€ screenshots/
-â”‚
-â”œâ”€â”€ monitoring/
-â”‚
-â”œâ”€â”€ terraform/
-â”‚
-â”œâ”€â”€ docker-compose.yml
-â”œâ”€â”€ Jenkinsfile
-â”œâ”€â”€ README.md
-â””â”€â”€ .gitignore
+│
+├── backend/
+│   ├── main.py
+│   ├── database.py
+│   ├── models.py
+│   ├── notifications.py
+│   ├── requirements.txt
+│   ├── tests/
+│   └── Dockerfile
+│
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   ├── Dockerfile
+│   └── nginx.conf
+│
+├── docs/
+│   └── screenshots/
+│
+├── monitoring/
+│
+├── infrastructure/
+│   └── terraform/
+│
+├── docker-compose.yml
+├── Jenkinsfile
+├── README.md
+└── .gitignore
 ```
+
+---
 
 ## Project Screenshots and Evidence
 
@@ -297,23 +426,23 @@ The following screenshots document the NEXUS application, Azure infrastructure, 
 
 **NEXUS Dashboard**
 
-![NEXUS Dashboard](docs/screenshots/Screenshot 1 — NEXUS Dashboard.png)
+![NEXUS Dashboard](docs/screenshots/Screenshot%201%20%E2%80%94%20NEXUS%20Dashboard.png)
 
 **Shipment Management**
 
-![Shipment Management](docs/screenshots/Screenshot 2 — Shipment Management.png)
+![Shipment Management](docs/screenshots/Screenshot%202%20%E2%80%94%20Shipment%20Management.png)
 
 **Shipment History**
 
-![Shipment History](docs/screenshots/Screenshot 3 — Shipment History.png)
+![Shipment History](docs/screenshots/Screenshot%203%20%E2%80%94%20Shipment%20History.png)
 
 **Map Tracking**
 
-![Map Tracking](docs/screenshots/Screenshot 4 — Map Tracking.png)
+![Map Tracking](docs/screenshots/Screenshot%204%20%E2%80%94%20Map%20Tracking.png)
 
 **Inventory and Reports**
 
-![Inventory and Reports](docs/screenshots/Screenshot 5 — Inventory and Reports.png)
+![Inventory and Reports](docs/screenshots/Screenshot%205%20%E2%80%94%20Inventory%20and%20Reports.png)
 
 ### 2. Azure Infrastructure Evidence
 
@@ -373,7 +502,7 @@ The following screenshots document the NEXUS application, Azure infrastructure, 
 
 ![Terraform Validation](docs/screenshots/19-NEXUS-Terraform-Validation.png)
 
-**Jenkins Successful Pipeline Build**
+**Jenkins Successful Pipeline – Build #26**
 
 ![Jenkins Pipeline Build](docs/screenshots/20.NEXUS-Jenkins-Pipeline-Build-26-Success.png)
 
@@ -399,42 +528,57 @@ The following screenshots document the NEXUS application, Azure infrastructure, 
 
 ![Prometheus Target Health Verification](docs/screenshots/NEXUS_Prometheus_Target_Health_Verification.png)
 
+---
+
 ## Security and Configuration
 
-The project incorporates cloud security and configuration practices, including:
+NEXUS incorporates cloud security and configuration practices, including:
 
 - Azure Key Vault integration for secret management.
-- Managed identity for Azure resource authentication.
+- Azure Managed Identity for resource authentication.
 - Environment-based application configuration.
 - Container image management through Azure Container Registry.
 - Separation of frontend and backend services.
+- Secure handling of application configuration and credentials.
 
 Sensitive credentials and configuration values should be maintained outside source control.
+
+---
 
 ## Learning Outcomes
 
 This project demonstrates practical experience in:
 
 - Full-stack application development.
-- REST API development using FastAPI.
-- React frontend integration.
-- Docker containerization and orchestration.
-- Microsoft Azure cloud deployment.
-- Azure storage and identity integration.
+- REST API development using Python and FastAPI.
+- React frontend development and integration.
+- Docker containerization and Docker Compose.
+- Microsoft Azure cloud infrastructure and deployment.
+- Azure Container Apps and Azure Container Registry.
+- Azure Storage, Azure Files, and Blob Storage integration.
+- Azure Key Vault and Managed Identity.
 - Jenkins CI/CD pipeline automation.
-- Terraform infrastructure validation.
-- Prometheus and Grafana monitoring.
+- Automated backend testing using pytest.
+- Terraform infrastructure formatting and validation.
+- Prometheus metrics collection.
+- Grafana monitoring dashboards.
 - Application observability and cloud logging.
 - Git and GitHub version control.
 
+---
+
 ## Conclusion
 
-NEXUS brings together supply chain application development and modern cloud engineering practices in a unified platform. It demonstrates the integration of frontend and backend development, containerization, Azure cloud services, automated CI/CD, Infrastructure as Code, and monitoring.
+NEXUS brings together supply chain application development and modern cloud engineering practices in a unified platform.
 
-The project provides an end-to-end demonstration of building, deploying, and monitoring a cloud-based application.
+The project demonstrates the integration of frontend and backend development, containerization, Microsoft Azure cloud services, automated CI/CD, Infrastructure as Code, application testing, and monitoring.
+
+By combining these technologies into a single application, NEXUS provides an end-to-end demonstration of building, containerizing, deploying, and monitoring a cloud-based supply chain operations platform.
 
 ---
 
-**Developed by:** Najiya A P  
-**GitHub:** [najiya-327](https://github.com/najiya-327)  
-**Repository:** [NEXUS](https://github.com/najiya-327/NEXUS)
+**Developed by:** Najiya A P
+
+**GitHub Profile:** [najiya-327](https://github.com/najiya-327)
+
+**Project Repository:** [NEXUS](https://github.com/najiya-327/NEXUS)
